@@ -35,6 +35,9 @@ private:
     QStringList headers_;
     QSet<int> right_;
     std::vector<Row> rows_;
+    std::vector<Row> pending_;   // newest rows received while the view is frozen (Ctrl held)
+    bool hasPending_ = false;
+    void applyRows(std::vector<Row> rows);
 };
 
 }  // namespace psm::ui

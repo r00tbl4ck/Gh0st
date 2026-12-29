@@ -16,7 +16,7 @@ if(NOT CMAKE_SYSTEM_NAME STREQUAL "Linux")
   message(FATAL_ERROR "Gh0st currently supports Linux only (Windows backend is planned).")
 endif()
 
-find_package(Qt6 6.2 REQUIRED COMPONENTS Widgets)
+find_package(Qt6 6.2 REQUIRED COMPONENTS Widgets Test)
 find_package(PkgConfig REQUIRED)
 pkg_check_modules(PCAP REQUIRED IMPORTED_TARGET libpcap)
 qt_standard_project_setup()
@@ -71,6 +71,7 @@ qt_add_executable(gh0st
   src/ui/processes_page.cpp
   src/ui/process_tree_model.cpp
   src/ui/table_model.cpp
+  src/ui/freeze.cpp
   src/ui/details_page.cpp
   src/ui/settings_page.cpp
   src/ui/net_util.cpp
@@ -136,6 +137,12 @@ if(PSM_BUILD_TESTS)
   target_link_libraries(psm_ui_action_tests PRIVATE psm_core Qt6::Widgets)
   add_test(NAME ui_actions COMMAND psm_ui_action_tests)
   set_tests_properties(ui_actions PROPERTIES TIMEOUT 60 LABELS ui)
+
+  qt_add_executable(psm_ui_freeze_tests tests/test_ui_freeze.cpp src/ui/table_model.cpp src/ui/freeze.cpp)
+  target_include_directories(psm_ui_freeze_tests PRIVATE src)
+  target_link_libraries(psm_ui_freeze_tests PRIVATE Qt6::Widgets Qt6::Test)
+  add_test(NAME ui_freeze COMMAND psm_ui_freeze_tests)
+  set_tests_properties(ui_freeze PROPERTIES TIMEOUT 60 LABELS ui)
 
   # GUI smoke tests: every page is created, filled with live data, rendered offscreen and must not log Qt warnings.
   file(MAKE_DIRECTORY ${CMAKE_BINARY_DIR}/smoke)

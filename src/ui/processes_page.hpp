@@ -49,6 +49,7 @@ private:
     QLabel* count_;
     ProcessActions* actions_;
     int total_ = 0;
+    core::SnapshotPtr pendingSnap_;   // newest snapshot received while frozen (Ctrl held)
 };
 
 }  // namespace psm::ui

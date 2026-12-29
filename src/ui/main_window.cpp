@@ -31,6 +31,7 @@
 
 #include "core/export.hpp"
 #include "ui/export_util.hpp"
+#include "ui/freeze.hpp"
 #include "ui/intel_monitors.hpp"
 #include "ui/memory_monitor.hpp"
 #include "ui/memory_page.hpp"
@@ -145,6 +146,10 @@ MainWindow::MainWindow() {
     svcThread_.setObjectName("gh0st-svc");
     execThread_.setObjectName("gh0st-exec");
     setupMenus();
+    connect(&Freeze::instance(), &Freeze::changed, this, [this](bool frozen) {
+        if (frozen) statusBar()->showMessage("⏸  Tables paused while Ctrl is held. Release to resume.");
+        else statusBar()->clearMessage();
+    });
     status_ = new QLabel("Waiting for first sample…");
     statusBar()->addWidget(status_, 1);
 
@@ -424,7 +429,7 @@ void MainWindow::setupMenus() {
     QAction* keys = help->addAction("Keyboard shortcuts");
     connect(keys, &QAction::triggered, this, [this] {
         QMessageBox::information(this, "Keyboard shortcuts",
-                                 "Ctrl+1 … Ctrl+9   go to page 1–9\nCtrl+PgUp / PgDn   previous / next page\nCtrl+E   export the current table\nDel   terminate the selected process (asks first)\nCtrl+Q   quit");
+                                 "Ctrl+1 … Ctrl+9   go to page 1–9\nCtrl+PgUp / PgDn   previous / next page\nCtrl+E   export the current table\nHold Ctrl   pause all live tables so rows stop moving\nDel   terminate the selected process (asks first)\nCtrl+Q   quit");
     });
     help->addSeparator();
     QAction* about = help->addAction("&About Gh0st");

@@ -1,6 +1,8 @@
 #include "ui/table_model.hpp"
 
 #include <QBrush>
+
+#include "ui/freeze.hpp"
 #include <QHash>
 
 namespace psm::ui {
@@ -30,6 +32,24 @@ QVariant TableModel::data(const QModelIndex& i, int role) const {
 }
 
 void TableModel::setRows(std::vector<Row> rows) {
+    if (Freeze::active()) {   // keep only the newest data; it is applied when Ctrl is released
+        pending_ = std::move(rows);
+        if (!hasPending_) {
+            hasPending_ = true;
+            connect(&Freeze::instance(), &Freeze::changed, this, [this](bool frozen) {
+                if (!frozen && hasPending_) {
+                    hasPending_ = false;
+                    applyRows(std::move(pending_));
+                }
+            }, Qt::SingleShotConnection);
+        }
+        return;
+    }
+    if (hasPending_) hasPending_ = false;   // a stale single-shot connection may still fire; it will see no pending data
+    applyRows(std::move(rows));
+}
+
+void TableModel::applyRows(std::vector<Row> rows) {
     const int cols = headers_.size();
     // Keys identify rows across updates. Unique keys let us apply the difference as inserts/removes, so a live
     // table keeps its scroll position and selection; duplicate keys fall back to a full reset.

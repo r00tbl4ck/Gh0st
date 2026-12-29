@@ -17,6 +17,7 @@
 
 #include <QShortcut>
 
+#include "ui/freeze.hpp"
 #include "ui/process_actions.hpp"
 #include "ui/process_table_model.hpp"
 #include "ui/process_tree_model.hpp"
@@ -25,6 +26,9 @@ namespace psm::ui {
 
 ProcessesPage::ProcessesPage(QWidget* parent) : QWidget(parent), actions_(new ProcessActions(this)) {
     connect(actions_, &ProcessActions::finished, this, &ProcessesPage::statusMessage);
+    connect(&Freeze::instance(), &Freeze::changed, this, [this](bool frozen) {
+        if (!frozen && pendingSnap_) onSnapshot(pendingSnap_);
+    });
     // (Delete-key shortcuts are registered once the views exist, below)
     auto* root = new QVBoxLayout(this);
     root->setContentsMargins(24, 20, 24, 16);
@@ -148,6 +152,11 @@ void ProcessesPage::setTreeMode(bool tree) {
 }
 
 void ProcessesPage::onSnapshot(core::SnapshotPtr sp) {
+    if (Freeze::active()) {   // rows stay put while Ctrl is held; the newest snapshot is applied on release
+        pendingSnap_ = sp;
+        return;
+    }
+    pendingSnap_.reset();
     const bool firstTree = treeModel_->isNewlyPopulated();
     model_->apply(*sp);
     treeModel_->apply(*sp);
