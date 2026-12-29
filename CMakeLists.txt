@@ -103,7 +103,8 @@ add_custom_command(OUTPUT ${CMAKE_BINARY_DIR}/gh0st.png
   DEPENDS gh0st VERBATIM)
 add_custom_target(gh0st_icon ALL DEPENDS ${CMAKE_BINARY_DIR}/gh0st.png)
 install(FILES ${CMAKE_BINARY_DIR}/gh0st.png DESTINATION share/icons/hicolor/256x256/apps)
-install(FILES packaging/gh0st.desktop DESTINATION share/applications)
+install(FILES packaging/gh0st.desktop packaging/gh0st-root.desktop DESTINATION share/applications)
+install(PROGRAMS packaging/gh0st-root DESTINATION bin)
 install(FILES README.md DESTINATION share/doc/gh0st)
 
 # ---- tests ----------------------------------------------------------------

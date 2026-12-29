@@ -1,0 +1,11 @@
+[Desktop Entry]
+Type=Application
+Name=Gh0st (root)
+GenericName=System Monitor as administrator
+Comment=Gh0st with full access to every process, packet capture and exec tracing (asks for your password)
+Exec=gh0st-root
+Icon=gh0st
+Terminal=false
+Categories=System;Monitor;Security;Qt;
+Keywords=gh0st;root;admin;sudo;monitor;
+StartupWMClass=gh0st

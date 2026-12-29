@@ -62,6 +62,8 @@ Not implemented yet: phases 4–6 (packet inspection, memory maps, disk, service
 
 `packaging/install-launcher.sh` installs a menu entry and icon in your home directory (no root), so Gh0st shows up in the application menu and in launchers such as KDE's Ctrl+Space / KRunner.
 
+**Running as root.** A second entry, *Gh0st (root)*, starts the same program through `pkexec` (your desktop's password prompt): every process's executable, memory map and sockets become visible, and packet capture and exec tracing work without `setcap`. Its settings are kept separately under root's home. The normal entry stays unprivileged, which is the safer default; use the root one only when you need the extra visibility. Manually: `packaging/gh0st-root`.
+
 ## Dependencies and build
 **Arch Linux**
 ```bash

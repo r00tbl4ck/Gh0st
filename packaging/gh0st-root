@@ -1,0 +1,11 @@
+#!/bin/sh
+# Starts Gh0st as root after a polkit authentication prompt (full visibility of every process, packet capture
+# and exec tracing without setcap). Only the display variables a GUI needs are passed through; settings are kept
+# separately under root's own home. Normal use does not need this: launch plain `gh0st` instead.
+BIN="${GH0ST_BIN:-$(command -v gh0st)}"
+[ -x "$BIN" ] || { echo "gh0st not found (set GH0ST_BIN)" >&2; exit 1; }
+exec pkexec env \
+    DISPLAY="$DISPLAY" WAYLAND_DISPLAY="$WAYLAND_DISPLAY" XAUTHORITY="$XAUTHORITY" \
+    XDG_RUNTIME_DIR="${XDG_RUNTIME_DIR:-/run/user/$(id -u)}" XDG_SESSION_TYPE="$XDG_SESSION_TYPE" \
+    QT_QPA_PLATFORM="$QT_QPA_PLATFORM" DBUS_SESSION_BUS_ADDRESS="${DBUS_SESSION_BUS_ADDRESS:-unix:path=${XDG_RUNTIME_DIR:-/run/user/$(id -u)}/bus}" \
+    "$BIN" "$@"
