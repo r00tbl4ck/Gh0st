@@ -10,6 +10,7 @@
 #include <QLineEdit>
 #include <QPushButton>
 #include <QSettings>
+#include <QSignalBlocker>
 #include <QSortFilterProxyModel>
 #include <QTableView>
 #include <QVBoxLayout>
@@ -150,13 +151,23 @@ TimelinePage::TimelinePage(QWidget* parent) : QWidget(parent) {
     track_ = new QCheckBox("Track network connections");
     track_->setToolTip("Reads every process's socket table each sample (about 40 ms per sample on a typical desktop) so connections and listeners show up as events. Off: only processes, services and interfaces are tracked.");
     track_->setChecked(QSettings().value("timeline/connections", true).toBool());
+    trace_ = new QCheckBox("Trace every exec");
+    trace_->setToolTip("Subscribes to the kernel's process-event connector so even processes that live for a few milliseconds are recorded the moment they run. "
+                       "Off by default: it adds an event per program start (heavy during compiles). Some kernels require CAP_NET_ADMIN for this.");
+    traceNote_ = new QLabel;
+    traceNote_->setWordWrap(true);
+    traceNote_->setStyleSheet(QString("color:%1;").arg(Theme::palette().warn.name()));
+    traceNote_->hide();
     follow_ = new QCheckBox("Follow newest");
     follow_->setChecked(true);
     bar2->addWidget(track_);
+    bar2->addSpacing(12);
+    bar2->addWidget(trace_);
     bar2->addStretch(1);
     bar2->addWidget(follow_);
     root->addLayout(bar2);
 
+    root->addWidget(traceNote_);
     model_ = new TimelineModel(this);
     proxy_ = new TimelineFilter(this);
     proxy_->setSourceModel(model_);
@@ -178,7 +189,7 @@ TimelinePage::TimelinePage(QWidget* parent) : QWidget(parent) {
     view_->setColumnWidth(CSubject, 260);
     root->addWidget(view_, 1);
 
-    auto* note = new QLabel("Events are changes noticed between two samples, so their time is only as precise as the refresh interval, and a process that starts and exits within one interval is not seen. "
+    auto* note = new QLabel("Events are changes noticed between two samples, so their time is only as precise as the refresh interval, and a process that starts and exits within one interval is not seen unless \"Trace every exec\" is on (then every program start is recorded as it happens, though a process that is already gone has no name or command line to show). "
                             "The timeline only covers the time Gh0st is running; what was already running at start-up is a baseline, not an event.");
     note->setObjectName("muted");
     note->setWordWrap(true);
@@ -202,12 +213,33 @@ TimelinePage::TimelinePage(QWidget* parent) : QWidget(parent) {
         QSettings().setValue("timeline/connections", on);
         emit trackConnectionsChanged(on);
     });
+    connect(trace_, &QCheckBox::toggled, this, [this](bool on) {
+        traceNote_->hide();
+        emit traceExecChanged(on);
+    });
     connect(view_, &QTableView::doubleClicked, this, [this](const QModelIndex& i) {
         const int pid = proxy_->mapToSource(i).data(Qt::UserRole + 1).toInt();
         if (pid > 0) emit inspectRequested(pid);
     });
     updateStatus();
 }
+
+void TimelinePage::setTraceState(bool running, QString error, quint64 lost) {
+    if (!error.isEmpty()) {
+        QSignalBlocker b(trace_);
+        trace_->setChecked(false);
+        traceNote_->setText("Exec tracing could not start: " + error);
+        traceNote_->show();
+    } else if (running && lost > 0) {
+        traceNote_->setText(QString("Exec tracing: the kernel dropped %1 event(s) because Gh0st could not read fast enough; some short-lived processes may be missing.").arg(lost));
+        traceNote_->show();
+    } else if (!running) {
+        QSignalBlocker b(trace_);
+        trace_->setChecked(false);
+    }
+}
+
+void TimelinePage::setTraceExec(bool on) { trace_->setChecked(on); }
 
 bool TimelinePage::trackConnections() const { return track_->isChecked(); }
 

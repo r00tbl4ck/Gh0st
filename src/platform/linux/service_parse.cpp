@@ -171,4 +171,17 @@ bool validUnitName(const std::string& n) {
     return true;
 }
 
+bool validUnitNameAny(const std::string& n) {
+    for (const char* suf : {".service", ".timer", ".socket"}) {
+        const std::string sf = suf;
+        if (n.size() > sf.size() && n.compare(n.size() - sf.size(), sf.size(), sf) == 0) {
+            if (n.size() > 255 || n[0] == '-' || n[0] == '.') return false;
+            for (char c : n)
+                if (!(std::isalnum(static_cast<unsigned char>(c)) || c == '_' || c == '.' || c == '-' || c == '@' || c == ':' || c == '\\')) return false;
+            return true;
+        }
+    }
+    return false;
+}
+
 }  // namespace psm::platform

@@ -1,0 +1,8 @@
+# Packet capture and the DNS monitor need CAP_NET_RAW. Granting it to this one binary (not running as root)
+# is the least privilege that works. Skip it by removing the capability: sudo setcap -r /usr/bin/gh0st
+post_install() {
+    setcap cap_net_raw+ep /usr/bin/gh0st 2>/dev/null && echo "gh0st: granted cap_net_raw for packet capture" || echo "gh0st: could not set cap_net_raw; run: sudo setcap cap_net_raw+ep /usr/bin/gh0st"
+    command -v update-desktop-database >/dev/null && update-desktop-database -q /usr/share/applications || true
+    command -v gtk-update-icon-cache >/dev/null && gtk-update-icon-cache -q -t /usr/share/icons/hicolor 2>/dev/null || true
+}
+post_upgrade() { post_install; }

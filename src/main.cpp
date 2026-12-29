@@ -22,7 +22,7 @@ int main(int argc, char** argv) {
     cli.addVersionOption();
     QCommandLineOption exportIcon("export-icon", "Write the application icon (256x256 PNG) to <file> and exit.", "file");
     QCommandLineOption grab("grab", "Render the window to <file> after a short delay, then exit (for testing/docs).", "file");
-    QCommandLineOption page("page", "Page index to show with --grab (0=Dashboard, 1=Processes, 2=Details, 3=Network, 4=Connections, 5=Ports, 6=DNS Monitor, 7=Packet Inspector, 8=Memory, 9=Disk, 10=Services, 11=Security, 12=Timeline, 13=Settings).", "n", "0");
+    QCommandLineOption page("page", "Page index to show with --grab (0=Dashboard, 1=Processes, 2=Details, 3=Network, 4=Connections, 5=Ports, 6=DNS Monitor, 7=Packet Inspector, 8=Memory, 9=Disk, 10=Services, 11=Timers & Sockets, 12=Security, 13=Timeline, 14=Settings).", "n", "0");
     QCommandLineOption exportOpt("export", "Write the --page table to <file> (.json or .csv) after a short delay, then exit.", "file");
     QCommandLineOption exportRaw("export-raw", "With --export and a .csv file: raw numbers instead of displayed text.");
     QCommandLineOption inspectOpt("inspect", "With --grab: inspect this PID on the details page.", "pid");
@@ -34,7 +34,8 @@ int main(int argc, char** argv) {
     QCommandLineOption pcap("pcap", "Open this capture file on the Packet Inspector at startup.", "file");
     QCommandLineOption pktStart("packets-start", "Start a capture on the Packet Inspector at startup (needs CAP_NET_RAW).");
     QCommandLineOption svcSel("service", "With --page 10: select this service unit, e.g. sshd.service.", "unit");
-    QCommandLineOption scanOpt("scan", "With --page 11: run a security scan at startup.");
+    QCommandLineOption traceOpt("trace-exec", "Start real-time exec tracing on the Timeline page.");
+    QCommandLineOption scanOpt("scan", "With --page 12: run a security scan at startup.");
     QCommandLineOption memPid("mem-pid", "With --page 8: inspect the address space of this PID.", "pid");
     QCommandLineOption memTab("mem-tab", "With --page 8: tab index (0=System, 1=Process address space).", "n");
     QCommandLineOption diskTab("disk-tab", "With --page 9: tab index (0=Devices, 1=Filesystems, 2=Processes).", "n");
@@ -50,6 +51,7 @@ int main(int argc, char** argv) {
     cli.addOption(pktStart);
     cli.addOption(svcSel);
     cli.addOption(scanOpt);
+    cli.addOption(traceOpt);
     cli.addOption(memPid);
     cli.addOption(memTab);
     cli.addOption(diskTab);
@@ -72,6 +74,7 @@ int main(int argc, char** argv) {
     if (cli.isSet(dnsStart)) w.startDnsCapture();
     if (cli.isSet(pktStart)) w.startPacketCapture();
     if (cli.isSet(scanOpt)) w.scanSecurity();
+    if (cli.isSet(traceOpt)) w.enableExecTrace();
     if (cli.isSet(svcSel)) QTimer::singleShot(3000, &w, [&] { w.selectService(cli.value(svcSel)); });
     if (cli.isSet(pcap)) w.openPcap(cli.value(pcap));
     if (cli.isSet(memPid) || cli.isSet(memTab)) w.showMemoryProcess(cli.value(memPid).toInt(), cli.isSet(memTab) ? cli.value(memTab).toInt() : 1);

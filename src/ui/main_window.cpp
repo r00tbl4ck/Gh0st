@@ -39,6 +39,7 @@
 #include "ui/security_page.hpp"
 #include "ui/services_page.hpp"
 #include "ui/timeline_page.hpp"
+#include "ui/units_page.hpp"
 #include "ui/details_page.hpp"
 #include "ui/net_util.hpp"
 #include "ui/network_monitor.hpp"
@@ -116,6 +117,7 @@ MainWindow::MainWindow() {
     disk_ = disk;
     auto* services = new ServicesPage;
     services_ = services;
+    auto* units = new UnitsPage;
     auto* security = new SecurityPage;
     security_ = security;
     auto* timeline = new TimelinePage;
@@ -123,10 +125,10 @@ MainWindow::MainWindow() {
     timelineSockets_ = timeline->trackConnections();
     auto* settings = new SettingsPage;
     // Only pages that are fully implemented appear in the sidebar. The order here defines the page indices
-    // used by --page: 0 Dashboard, 1 Processes, 2 Process Details, 3 Network, 4 Connections, 5 Ports, 6 DNS Monitor, 7 Packet Inspector, 8 Memory, 9 Disk, 10 Services, 11 Security, 12 Timeline, 13 Settings.
+    // used by --page: 0 Dashboard, 1 Processes, 2 Process Details, 3 Network, 4 Connections, 5 Ports, 6 DNS Monitor, 7 Packet Inspector, 8 Memory, 9 Disk, 10 Services, 11 Timers & Sockets, 12 Security, 13 Timeline, 14 Settings.
     struct Entry { const char* label; QWidget* page; };
     for (const Entry& e : {Entry{"Dashboard", dash}, Entry{"Processes", procs}, Entry{"Process Details", details}, Entry{"Network", network},
-                           Entry{"Connections", conns}, Entry{"Ports", ports}, Entry{"DNS Monitor", dns}, Entry{"Packet Inspector", packets}, Entry{"Memory", memory}, Entry{"Disk", disk}, Entry{"Services", services}, Entry{"Security", security}, Entry{"Timeline", timeline}, Entry{"Settings", settings}}) {
+                           Entry{"Connections", conns}, Entry{"Ports", ports}, Entry{"DNS Monitor", dns}, Entry{"Packet Inspector", packets}, Entry{"Memory", memory}, Entry{"Disk", disk}, Entry{"Services", services}, Entry{"Timers & Sockets", units}, Entry{"Security", security}, Entry{"Timeline", timeline}, Entry{"Settings", settings}}) {
         nav_->addItem(e.label);
         pages_->addWidget(e.page);
     }
@@ -141,6 +143,7 @@ MainWindow::MainWindow() {
     netThread_.setObjectName("gh0st-net");
     diskThread_.setObjectName("gh0st-disk");
     svcThread_.setObjectName("gh0st-svc");
+    execThread_.setObjectName("gh0st-exec");
     setupMenus();
     status_ = new QLabel("Waiting for first sample…");
     statusBar()->addWidget(status_, 1);
@@ -201,8 +204,8 @@ MainWindow::MainWindow() {
     connect(nav_, &QListWidget::currentRowChanged, this, [this](int row) {
         pageSockets_ = row == 4 || row == 5 || row == 6;
         updateSocketWant();
-        QMetaObject::invokeMethod(servicesMonitor_, [m = servicesMonitor_, on = row == 10] { m->setFast(on); }, Qt::QueuedConnection);
-        if (row == 11 && !security_->everScanned()) security_->scanNow();
+        QMetaObject::invokeMethod(servicesMonitor_, [m = servicesMonitor_, row] { m->setUnitsWanted(row == 11); m->setFast(row == 10 || row == 11); }, Qt::QueuedConnection);
+        if (row == 12 && !security_->everScanned()) security_->scanNow();
         if (row == 6) QMetaObject::invokeMethod(netMonitor_, &NetworkMonitor::refreshDnsConfig, Qt::QueuedConnection);
         QMetaObject::invokeMethod(memoryMonitor_, [m = memoryMonitor_, on = row == 8] { m->setWantSystem(on); }, Qt::QueuedConnection);
         QMetaObject::invokeMethod(diskMonitor_, [m = diskMonitor_, on = row == 9] { m->setWantDetails(on); }, Qt::QueuedConnection);
@@ -251,6 +254,8 @@ MainWindow::MainWindow() {
     connect(servicesMonitor_, &ServicesMonitor::serviceList, services, &ServicesPage::onList);
     connect(servicesMonitor_, &ServicesMonitor::serviceDetail, services, &ServicesPage::onDetail);
     connect(servicesMonitor_, &ServicesMonitor::actionDone, services, &ServicesPage::onActionDone);
+    connect(servicesMonitor_, &ServicesMonitor::timerList, units, &UnitsPage::onTimers);
+    connect(servicesMonitor_, &ServicesMonitor::socketList, units, &UnitsPage::onSockets);
     connect(security, &SecurityPage::scanRequested, securityMonitor_, &SecurityMonitor::scan);
     connect(securityMonitor_, &SecurityMonitor::report, security, &SecurityPage::onReport);
     connect(security, &SecurityPage::inspectRequested, this, inspect);
@@ -275,6 +280,15 @@ MainWindow::MainWindow() {
         updateSocketWant();
     });
 
+    // Optional real-time exec tracing, on its own thread so systemctl or a socket scan can never delay it.
+    execMonitor_ = new ExecMonitor;
+    execMonitor_->moveToThread(&execThread_);
+    connect(&execThread_, &QThread::finished, execMonitor_, &QObject::deleteLater);
+    connect(timeline, &TimelinePage::traceExecChanged, execMonitor_, [m = execMonitor_](bool on) { on ? m->start() : m->stop(); }, Qt::QueuedConnection);
+    connect(execMonitor_, &ExecMonitor::events, this, [this, timeline](psm::ui::ExecEventsPtr ev) { timeline->addEvents(timelineBuilder_.feed(*ev)); });
+    connect(execMonitor_, &ExecMonitor::state, timeline, &TimelinePage::setTraceState);
+    execThread_.start();
+
     netThread_.start();
     updateSocketWant();
     QMetaObject::invokeMethod(netMonitor_, [m = netMonitor_, interval] { m->start(interval); }, Qt::QueuedConnection);
@@ -288,18 +302,20 @@ MainWindow::~MainWindow() {
     QSettings().setValue("ui/geometry", saveGeometry());
     thread_.quit();
     svcThread_.quit();
+    execThread_.quit();
     diskThread_.quit();
     netThread_.quit();   // NetworkMonitor's destructor stops a running packet capture
     thread_.wait();
     svcThread_.wait();
+    execThread_.wait();
     diskThread_.wait();
     netThread_.wait();
 }
 
 void MainWindow::refreshIcons() {
-    static const char* names[] = {"dashboard", "processes", "details", "network", "connections", "ports", "dns", "packets", "memory", "disk", "services", "security", "timeline", "settings"};
+    static const char* names[] = {"dashboard", "processes", "details", "network", "connections", "ports", "dns", "packets", "memory", "disk", "services", "timers", "security", "timeline", "settings"};
     const Palette& pal = Theme::palette();
-    for (int i = 0; i < nav_->count() && i < 14; ++i) nav_->item(i)->setIcon(navIcon(names[i], pal.muted, pal.accent));
+    for (int i = 0; i < nav_->count() && i < 15; ++i) nav_->item(i)->setIcon(navIcon(names[i], pal.muted, pal.accent));
     // Logo mark: a shuriken on a dark tile.
     QPixmap pm(68, 68);
     pm.setDevicePixelRatio(2);
@@ -403,7 +419,7 @@ void MainWindow::setupMenus() {
                                  "• Memory inspection reads only processes you may ptrace; it never writes.\n"
                                  "• Service start/stop/enable use systemctl; system units ask your desktop for authentication (polkit).\n"
                                  "• Signals, priority and affinity work on your own processes; raising priority or acting on root-owned processes needs privileges you have to grant yourself.\n"
-                                 "• The timeline only sees changes while Gh0st runs, at the refresh interval's resolution.");
+                                 "• The timeline only sees changes while Gh0st runs, at the refresh interval's resolution; \"Trace every exec\" catches short-lived processes (some kernels need CAP_NET_ADMIN for it).");
     });
     QAction* keys = help->addAction("Keyboard shortcuts");
     connect(keys, &QAction::triggered, this, [this] {
@@ -462,4 +478,8 @@ bool MainWindow::exportCurrentTo(const QString& path, bool rawCsv, QString* erro
     return writeFileAtomic(path, QByteArray::fromStdString(body), error);
 }
 
+}  // namespace psm::ui
+
+namespace psm::ui {
+void MainWindow::enableExecTrace() { timelinePage_->setTraceExec(true); }
 }  // namespace psm::ui

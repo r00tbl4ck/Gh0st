@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.21)
-project(Gh0st VERSION 0.1.0 LANGUAGES CXX)
+project(Gh0st VERSION 0.6.0 LANGUAGES CXX)
 
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -41,6 +41,10 @@ add_library(psm_core STATIC
   src/platform/linux/exec.cpp
   src/platform/linux/service_parse.cpp
   src/platform/linux/linux_services.cpp
+  src/platform/linux/unit_parse.cpp
+  src/platform/linux/linux_units.cpp
+  src/platform/linux/exec_parse.cpp
+  src/platform/linux/linux_exectrace.cpp
   src/platform/linux/linux_security.cpp
   src/core/timeline.cpp
   src/core/export.cpp
@@ -85,6 +89,7 @@ qt_add_executable(gh0st
   src/ui/export_util.cpp
   src/ui/process_actions.cpp
   src/ui/services_page.cpp
+  src/ui/units_page.cpp
   src/ui/security_page.cpp
   src/ui/timeline_page.cpp
   src/ui/main_window.cpp
@@ -92,6 +97,14 @@ qt_add_executable(gh0st
 target_link_libraries(gh0st PRIVATE psm_core Qt6::Widgets)
 
 install(TARGETS gh0st RUNTIME DESTINATION bin)
+# App icon (rendered by the program itself, offscreen) + desktop entry so launchers such as KRunner find it.
+add_custom_command(OUTPUT ${CMAKE_BINARY_DIR}/gh0st.png
+  COMMAND ${CMAKE_COMMAND} -E env QT_QPA_PLATFORM=offscreen $<TARGET_FILE:gh0st> --export-icon ${CMAKE_BINARY_DIR}/gh0st.png
+  DEPENDS gh0st VERBATIM)
+add_custom_target(gh0st_icon ALL DEPENDS ${CMAKE_BINARY_DIR}/gh0st.png)
+install(FILES ${CMAKE_BINARY_DIR}/gh0st.png DESTINATION share/icons/hicolor/256x256/apps)
+install(FILES packaging/gh0st.desktop DESTINATION share/applications)
+install(FILES README.md DESTINATION share/doc/gh0st)
 
 # ---- tests ----------------------------------------------------------------
 if(PSM_BUILD_TESTS)
@@ -113,6 +126,10 @@ if(PSM_BUILD_TESTS)
   target_link_libraries(psm_export_tests PRIVATE psm_core Threads::Threads)
   add_test(NAME export COMMAND psm_export_tests WORKING_DIRECTORY ${CMAKE_BINARY_DIR})
 
+  add_executable(psm_exec_tests tests/test_exec.cpp)
+  target_link_libraries(psm_exec_tests PRIVATE psm_core Threads::Threads)
+  add_test(NAME exec COMMAND psm_exec_tests)
+
   qt_add_executable(psm_ui_action_tests tests/test_ui_actions.cpp src/ui/process_actions.cpp)
   target_include_directories(psm_ui_action_tests PRIVATE src)
   target_link_libraries(psm_ui_action_tests PRIVATE psm_core Qt6::Widgets)
@@ -121,7 +138,7 @@ if(PSM_BUILD_TESTS)
 
   # GUI smoke tests: every page is created, filled with live data, rendered offscreen and must not log Qt warnings.
   file(MAKE_DIRECTORY ${CMAKE_BINARY_DIR}/smoke)
-  foreach(PAGE RANGE 0 13)
+  foreach(PAGE RANGE 0 14)
     add_test(NAME ui_page_${PAGE} COMMAND gh0st --page ${PAGE} --grab ${CMAKE_BINARY_DIR}/smoke/page${PAGE}.png)
     set_tests_properties(ui_page_${PAGE} PROPERTIES
       ENVIRONMENT "QT_QPA_PLATFORM=offscreen;HOME=${CMAKE_BINARY_DIR}/smoke"

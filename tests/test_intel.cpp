@@ -26,7 +26,9 @@
 #include "platform/linux/exec.hpp"
 #include "platform/linux/linux_security.hpp"
 #include "platform/linux/linux_services.hpp"
+#include "core/units.hpp"
 #include "platform/linux/service_parse.hpp"
+#include "platform/linux/unit_parse.hpp"
 
 using namespace psm;
 namespace fs = std::filesystem;
@@ -499,11 +501,64 @@ static void testSecurity() {
     CHECK(gr->processesScanned == 0 && gr->checks.size() == 10);
 }
 
+static void testUnits() {
+    std::vector<core::TimerUnit> t;
+    const std::string js = R"([{"next":1798520400000000,"left":1,"last":1798460215679594,"passed":0,"unit":"shadow.timer","activates":"shadow.service"},{"next":null,"left":null,"last":0,"passed":0,"unit":"we\u00efrd\"n.timer","activates":"x.service"}])";
+    CHECK(platform::parseTimersJson(js, t) && t.size() == 2);
+    CHECK(t[0].name == "shadow.timer" && t[0].activates == "shadow.service" && t[0].nextEpoch == 1798520400.0 && t[0].lastEpoch > 1.79e9);
+    CHECK(t[1].name == "we\xC3\xAFrd\"n.timer" && t[1].nextEpoch < 0 && t[1].lastEpoch < 0);
+    CHECK(platform::parseTimersJson("[]", t) && t.empty());
+    CHECK(!platform::parseTimersJson("", t) && !platform::parseTimersJson("not json", t) && !platform::parseTimersJson("[{\"unit\":", t) && !platform::parseTimersJson("[{\"unit\":\"a\"", t));
+
+    const auto blocks = platform::parseShowMulti("Id=a.socket\nListen=/run/a (Stream)\nListen=/run/b (Datagram)\nTriggers=a.service b.service\nAccept=yes\nNAccepted=5\nNConnections=2\n\nId=b.socket\nNAccepted=[not set]\n");
+    CHECK(blocks.size() == 2);
+    core::SocketUnit s;
+    platform::applySocketShow(blocks[0], s);
+    CHECK(s.listen.size() == 2 && s.listen[1] == "/run/b (Datagram)" && s.triggers.size() == 2 && s.accept && s.accepted == 5 && s.connections == 2);
+    core::SocketUnit s2;
+    platform::applySocketShow(blocks[1], s2);
+    CHECK(s2.accepted == -1 && s2.listen.empty() && !s2.accept);
+    CHECK(platform::scheduleFromProp("{ OnCalendar=Mon *-*-* 00:00:00 ; next_elapse=Mon 2027-01-04 }") == "OnCalendar=Mon *-*-* 00:00:00");
+    core::TimerUnit tu;
+    platform::applyTimerShow(platform::parseShowMulti("Id=f.timer\nDescription=Weekly\nUnit=f.service\nTimersCalendar={ OnCalendar=weekly ; next_elapse=x }\nTimersMonotonic={ OnBootUSec=5min ; next_elapse=0 }\nResult=success\n")[0], tu);
+    CHECK(tu.description == "Weekly" && tu.activates == "f.service" && tu.schedule.size() == 2 && tu.schedule[1] == "OnBootUSec=5min");
+    const auto names = platform::parseUnitNames("a.socket loaded active running A\n\xE2\x97\x8F b.socket loaded failed failed B\n\n");
+    CHECK(names.size() == 2 && names[0] == "a.socket" && names[1] == "b.socket");
+    CHECK(platform::validUnitNameAny("a.timer") && platform::validUnitNameAny("x@y.socket") && !platform::validUnitNameAny("--x.timer") && !platform::validUnitNameAny("a;b.timer") && !platform::validUnitNameAny("a.mount"));
+
+    auto mgr = core::createUnitManager();
+    auto st = mgr->timers(core::ServiceScope::System);
+    if (!st->error.empty()) {
+        std::printf("  SKIPPED live timers/sockets: %s\n", st->error.c_str());
+        ++g_skipped;
+        return;
+    }
+    CHECK(!st->timers.empty());
+    bool described = false, sched = false;
+    for (auto& x : st->timers) {
+        CHECK(x.name.size() > 6 && x.name.compare(x.name.size() - 6, 6, ".timer") == 0);
+        described |= !x.description.empty();
+        sched |= !x.schedule.empty();
+        CHECK(x.nextEpoch < 0 || (x.nextEpoch > st->timestamp - 86400 * 400 && x.nextEpoch < st->timestamp + 86400 * 3650));
+    }
+    CHECK(described && sched);
+    auto ss = mgr->sockets(core::ServiceScope::System);
+    CHECK(ss->error.empty() && !ss->sockets.empty());
+    bool dbus = false;
+    for (auto& x : ss->sockets)
+        if (x.name == "dbus.socket") dbus = !x.listen.empty() && x.listen[0].find("system_bus_socket") != std::string::npos && !x.triggers.empty();
+    CHECK(dbus);
+    auto ut = mgr->timers(core::ServiceScope::User);
+    CHECK(ut->error.empty());
+}
+
 int main() {
     std::printf("service parsers..\n");
     testServiceParsers();
     std::printf("live systemd (system list + transient user service)..\n");
     testLiveServices();
+    std::printf("timers and sockets..\n");
+    testUnits();
     std::printf("event timeline..\n");
     testTimeline();
     std::printf("security findings (planted conditions + fixtures)..\n");

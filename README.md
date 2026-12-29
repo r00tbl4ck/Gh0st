@@ -4,6 +4,11 @@ Native Qt 6 / C++20 system monitor and process-intelligence tool for Linux. **St
 
 **Look.** Matrix/terminal theme: phosphor green on black, monospace font, an optional animated "digital rain" background (Settings → Effects; only animates while the window is focused), scanlines, corner-bracket panels. A light "paper terminal" variant is under Settings → Theme.
 
+## Extras after Phase 6
+* **Timers & Sockets** (page 11) – systemd timers (schedule, next run and countdown, last run, what they start, failed ones tinted) and socket units (what they listen on, what they start on demand, open/accepted connections), for system and user scope. Read-only. Needs systemd 246+ for the JSON timer list; older systems get an explanatory message.
+* **Exec tracing** (Timeline → "Trace every exec") – subscribes to the kernel's process-event connector, so every program start and exit is recorded the moment it happens, including processes that live for milliseconds and are invisible to the 1-second sampler. I used the process connector rather than eBPF: it needs no clang/libbpf or loaded programs and gives exactly the exec/exit stream. On kernels that require it, grant `CAP_NET_ADMIN` (`sudo setcap cap_net_admin,cap_net_raw+ep …`); the page says so if the kernel refuses. A process that is already gone when its event is read has no name or command line, and the entry says so instead of guessing. Off by default (one event per program start; heavy during compiles). The kernel may drop events under extreme load; Gh0st reports the count.
+* **Packages** – `packaging/arch/PKGBUILD` (`cd packaging/arch && makepkg -f && sudo pacman -U gh0st-*.pkg.tar.zst`) and `packaging/debian/build-deb.sh` (builds a `.deb`, with or without `dpkg-deb`). Both install the binary, icon and desktop entry, and the install script grants `cap_net_raw` to the binary for packet capture, so rebuilding by hand is no longer needed. `cap_net_admin` is never granted automatically.
+
 ## Implemented (Phase 6)
 
 * **Export** – `File → Export current view…` (Ctrl+E) saves the table you are looking at, exactly as filtered, sorted and column-selected, as CSV (values as shown), CSV (raw numbers: bytes, percentages, epoch seconds) or JSON (raw numbers). Writes are atomic (temp file + rename). Text that a spreadsheet would run as a formula (`=`, `+`, `@`, a leading `-`) gets an apostrophe prefix in CSV so opening a file can never execute anything; invalid UTF-8 in process names is repaired rather than corrupting the file. `File → Export security report (JSON)…` saves the full report with evidence, context and per-check coverage. Headless: `gh0st --page 1 --export out.json` (or `.csv`, `--export-raw`).
@@ -88,6 +93,7 @@ Install (optional): `sudo cmake --install build` (installs `gh0st` to `/usr/loca
 | Services start/stop/enable | polkit prompt from your desktop (system scope) | the systemctl error is shown |
 | Signals / nice / affinity | own processes; lowering nice or acting on others needs privileges you grant | refused with the kernel's reason |
 | Event timeline | Gh0st running | no history before start; resolution = refresh interval |
+| Exec tracing | process-event connector (some kernels: `CAP_NET_ADMIN`) | the page shows why it could not start |
 
 Not covered: eBPF/audit-level exec tracing, firewall rule inspection, non-systemd init systems (Services page reports that systemctl is unavailable), BSD/macOS/Windows (the `core` layer is platform-neutral; only `platform/linux` would need a sibling).
 
@@ -99,6 +105,8 @@ The tests check the `/proc` parsers against fixtures (including process names co
 exercise the sampler on the live system: the test process finds itself, spawns a CPU-burning child and verifies PID, PPID,
 command line, CPU %, started/exited detection, and that processes vanishing mid-scan or a missing `/proc` never crash it.
 
+The `exec` test decodes kernel connector messages from synthetic buffers (truncation at every length, thousands of mutations), checks that traced pids are not reported twice by the snapshot diff, and runs a live trace of a short-lived child. `intel` also covers timers/sockets parsing and live listing.
+
 The `export` test covers Phase 6: CSV/JSON escaping, formula-injection guard, invalid UTF-8 repair, duplicate column names, the security report JSON, the process-protection policy, **real child processes** being suspended/resumed/terminated/killed (including one that ignores SIGTERM), nice and affinity changes (and the honest error when lowering a nice value without privilege), refusal on a stale start time, on PID 1, on itself, and performance budgets. `ui_actions` drives the real confirmation dialogs offscreen (cancel does nothing, the safe default button, typed-name confirmation, refusals without dialogs). `ui_page_0…13`, `ui_export_csv/json` start the whole application offscreen on every page with live data and fail on Qt warnings.
 
 The `intel` test covers Phase 5: systemctl parsers on fixtures, a real transient systemd **user** service (started, listed, inspected, journal read, stopped), timeline diffs on synthetic snapshots (baselines, pid reuse, TIME_WAIT noise, failed services), and the security scanner against conditions planted in child processes (binary run from /tmp then deleted, deleted binary elsewhere, LD_PRELOAD, Steam-overlay preload, writable+executable memory, a fake kernel-thread name, listening sockets) plus fixture directories for cron/autostart/ld.so.preload/sysctl.
@@ -109,7 +117,7 @@ The `net` test covers Phase 3: `/proc/net` parsers, IPv4/IPv6/UDP/TCP and DNS de
 
 Headless UI check / screenshot (no display needed):
 ```bash
-QT_QPA_PLATFORM=offscreen ./build/gh0st --grab shot.png --page 1 --tree          # 0 dashboard, 1 processes, 2 details, 3 network, 4 connections, 5 ports, 6 DNS, 7 packets, 8 memory, 9 disk, 10 services, 11 security, 12 timeline, 13 settings
+QT_QPA_PLATFORM=offscreen ./build/gh0st --grab shot.png --page 1 --tree          # 0 dashboard, 1 processes, 2 details, 3 network, 4 connections, 5 ports, 6 DNS, 7 packets, 8 memory, 9 disk, 10 services, 11 timers & sockets, 12 security, 13 timeline, 14 settings
 QT_QPA_PLATFORM=offscreen ./build/gh0st --grab shot.png --inspect <pid> --tab 2   # tabs: 0 overview … 5 security
 QT_QPA_PLATFORM=offscreen ./build/gh0st --grab shot.png --page 4 --proto 1        # connections, TCP only
 QT_QPA_PLATFORM=offscreen ./build/gh0st --grab shot.png --page 6 --dns-start      # needs CAP_NET_RAW, otherwise shows why not

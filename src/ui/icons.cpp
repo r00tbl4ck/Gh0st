@@ -95,6 +95,11 @@ void draw(QPainter& p, const QString& n) {
             p.drawEllipse(QPointF(i == 1 ? 8 : 16, y), 1.5, 1.5);
             p.restore();
         }
+    } else if (n == "timers") {
+        p.drawEllipse(QPointF(12, 13), 7.5, 7.5);
+        p.drawLine(QPointF(12, 13), QPointF(12, 8.5));
+        p.drawLine(QPointF(12, 13), QPointF(15.2, 14.8));
+        p.drawLine(QPointF(9.5, 3.8), QPointF(14.5, 3.8));
     } else if (n == "security") {
         QPainterPath sh;
         sh.moveTo(12, 3.5);

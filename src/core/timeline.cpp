@@ -1,5 +1,6 @@
 #include "core/timeline.hpp"
 
+#include <cmath>
 #include <algorithm>
 #include <cstdio>
 
@@ -72,6 +73,7 @@ std::vector<TimelineEvent> TimelineBuilder::feed(const SystemSnapshot& s, double
     for (const auto& [pid, p] : cur) {
         auto it = prevProcs_.find(pid);
         if (it != prevProcs_.end() && same(it->second, p)) continue;
+        if (tracedExec_.erase(pid)) continue;   // already reported, in real time, by the exec trace
         auto par = cur.find(p.ppid);
         std::string detail = p.user + "  ·  " + (p.cmdline.empty() ? p.name : p.cmdline);
         if (par != cur.end()) detail += "  ·  parent " + procTitle(par->second.name, p.ppid);
@@ -83,11 +85,56 @@ std::vector<TimelineEvent> TimelineBuilder::feed(const SystemSnapshot& s, double
     for (const auto& [pid, p] : prevProcs_) {
         auto it = cur.find(pid);
         if (it != cur.end() && same(p, it->second)) continue;
+        if (tracedExit_.erase(pid)) continue;
         std::string detail = p.user + "  ·  " + (p.cmdline.empty() ? p.name : p.cmdline);
         if (p.startEpoch > 0 && now > p.startEpoch) detail += "  ·  ran for " + duration(now - p.startEpoch);
         out.push_back(make(now, EventCategory::Process, "exited", procTitle(p.name, pid), detail, Severity::Info, pid));
     }
     prevProcs_ = std::move(cur);
+    pruneTraced(now);
+    return out;
+}
+
+void TimelineBuilder::pruneTraced(double now) {
+    for (auto* m : {&tracedExec_, &tracedExit_, &execTime_})
+        for (auto it = m->begin(); it != m->end();) it = now - it->second > 60 ? m->erase(it) : std::next(it);
+}
+
+std::vector<TimelineEvent> TimelineBuilder::feed(const std::vector<ExecEvent>& evs) {
+    std::vector<TimelineEvent> out;
+    for (const auto& e : evs) {
+        if (e.kind == ExecEvent::Kind::Exec) {
+            std::string name = e.comm.empty() ? std::string(e.gone ? "?" : "") : e.comm;
+            std::string detail;
+            if (e.gone) {
+                detail = "exited before Gh0st could read its details (a very short-lived process)";
+            } else {
+                detail = e.user + "  ·  " + (e.cmdline.empty() ? e.comm : e.cmdline);
+                if (e.ppid > 0) detail += "  ·  parent " + (e.parentComm.empty() ? std::string("pid ") + std::to_string(e.ppid) : procTitle(e.parentComm, e.ppid));
+                if (!e.exe.empty() && tempPath(e.exe)) detail += "  ·  runs from " + e.exe;
+            }
+            const bool tmp = !e.exe.empty() && tempPath(e.exe);
+            out.push_back(make(e.time, EventCategory::Process, "exec", procTitle(name, e.pid), detail, tmp ? Severity::Notable : Severity::Info, e.pid));
+            tracedExec_[e.pid] = e.time;
+            execTime_[e.pid] = e.time;
+        } else {
+            std::string detail = e.signalled ? "killed by signal " + std::to_string(e.exitCode) : "exit code " + std::to_string(e.exitCode);
+            auto it = execTime_.find(e.pid);
+            if (it != execTime_.end() && e.time >= it->second) {
+                {
+                const double dt = e.time - it->second;
+                detail += "  ·  ran for " + (dt < 1.0 ? std::to_string(std::lround(dt * 1000)) + " ms" : duration(dt));
+            }
+                execTime_.erase(it);
+            }
+            std::string name;
+            auto pit = prevProcs_.find(e.pid);
+            if (pit != prevProcs_.end()) name = pit->second.name;
+            out.push_back(make(e.time, EventCategory::Process, "exited", procTitle(name, e.pid), detail, Severity::Info, e.pid));
+            tracedExit_[e.pid] = e.time;
+        }
+        pruneTraced(e.time);
+    }
     return out;
 }
 

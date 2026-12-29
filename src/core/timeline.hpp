@@ -2,6 +2,7 @@
 // Event timeline (Phase 5): turns consecutive snapshots into discrete events. Events are only what changed
 // between two samples, so their time resolution is the sampling interval and anything that started and ended
 // within one interval is not seen. The first snapshot of each source is a baseline, not a burst of events.
+#include "core/exectrace.hpp"
 #include <cstdint>
 #include <map>
 #include <set>
@@ -35,6 +36,8 @@ public:
     std::vector<TimelineEvent> feed(const SystemSnapshot& s, double nowEpoch);
     std::vector<TimelineEvent> feed(const NetSnapshot& s);
     std::vector<TimelineEvent> feed(const ServiceList& s);
+    // Real-time exec/exit events. Pids reported here are not reported again by the next snapshot diff.
+    std::vector<TimelineEvent> feed(const std::vector<ExecEvent>& ev);
 
     uint64_t nextSeq() const { return seq_; }
     // Forget the socket baseline (after socket sampling was paused, so the gap is not reported as a burst of events).
@@ -43,6 +46,8 @@ public:
 private:
     TimelineEvent make(double t, EventCategory c, std::string kind, std::string title, std::string detail, Severity sev, int pid);
     uint64_t seq_ = 1;
+    std::map<int, double> tracedExec_, tracedExit_, execTime_;   // pid -> time reported by the trace
+    void pruneTraced(double now);
 
     bool haveSys_ = false;
     std::map<int, ProcessInfo> prevProcs_;

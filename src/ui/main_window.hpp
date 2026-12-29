@@ -19,6 +19,7 @@ class MemoryMonitor;
 class DiskMonitor;
 class ServicesMonitor;
 class SecurityMonitor;
+class ExecMonitor;
 class DnsNameCache;
 
 class MainWindow : public QMainWindow {
@@ -34,6 +35,7 @@ public:
     void setDnsTab(int index);
     void selectService(const QString& name);
     void scanSecurity();
+    void enableExecTrace();
     bool exportCurrentTo(const QString& path, bool rawCsv, QString* error);
     void startPacketCapture();
     void openPcap(const QString& path);
@@ -62,7 +64,7 @@ private:
     class ServicesPage* services_ = nullptr;
     class SecurityPage* security_ = nullptr;
     class TimelinePage* timelinePage_ = nullptr;
-    QThread thread_, netThread_, diskThread_, svcThread_;
+    QThread thread_, netThread_, diskThread_, svcThread_, execThread_;
     SystemMonitor* monitor_;
     NetworkMonitor* netMonitor_;
     PacketMonitor* packetMonitor_;
@@ -70,6 +72,7 @@ private:
     DiskMonitor* diskMonitor_;
     ServicesMonitor* servicesMonitor_;
     SecurityMonitor* securityMonitor_;
+    ExecMonitor* execMonitor_;
     core::TimelineBuilder timelineBuilder_;
     bool pageSockets_ = false, timelineSockets_ = true;
     void updateSocketWant();

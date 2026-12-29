@@ -1,0 +1,21 @@
+# Maintainer: local build. Builds the working tree one level up; run `makepkg -f` here, then `sudo pacman -U gh0st-*.pkg.tar.zst`.
+pkgname=gh0st
+pkgver=0.6.0
+pkgrel=1
+pkgdesc='System monitor and process-intelligence tool (processes, network, packets, memory, disk, services, security)'
+arch=('x86_64' 'aarch64')
+license=('custom')
+depends=('qt6-base' 'libpcap' 'libcap')
+makedepends=('cmake' 'ninja' 'pkgconf')
+optdepends=('systemd: Services, Timers and Sockets pages')
+install=gh0st.install
+options=('!debug')
+
+build() {
+    cmake -S "$startdir/../.." -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_INSTALL_PREFIX=/usr -DPSM_BUILD_TESTS=OFF
+    cmake --build build
+}
+
+package() {
+    DESTDIR="$pkgdir" cmake --install build
+}

@@ -23,10 +23,14 @@ public:
     explicit TimelinePage(QWidget* parent = nullptr);
     void addEvents(const std::vector<psm::core::TimelineEvent>& ev);
     bool trackConnections() const;
+    void setTraceExec(bool on);
 
 signals:
     void inspectRequested(int pid);
     void trackConnectionsChanged(bool on);
+    void traceExecChanged(bool on);
+public slots:
+    void setTraceState(bool running, QString error, quint64 lost);
 
 private:
     void applyFilter();
@@ -36,7 +40,8 @@ private:
     TimelineModel* model_;
     TimelineFilter* proxy_;
     QTableView* view_;
-    QCheckBox *cats_[4], *track_, *follow_;
+    QCheckBox *cats_[4], *track_, *trace_, *follow_;
+    QLabel* traceNote_;
     QComboBox* sev_;
     QLineEdit* text_;
     QPushButton *pause_, *clear_;

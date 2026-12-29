@@ -1,0 +1,11 @@
+[Desktop Entry]
+Type=Application
+Name=Gh0st
+GenericName=System Monitor
+Comment=System monitor and process intelligence: processes, network, packets, memory, disk
+Exec=gh0st
+Icon=gh0st
+Terminal=false
+Categories=System;Monitor;Security;Qt;
+Keywords=process;monitor;network;packet;task manager;htop;wireshark;gh0st;
+StartupWMClass=gh0st

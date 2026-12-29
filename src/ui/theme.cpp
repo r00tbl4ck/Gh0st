@@ -97,7 +97,7 @@ void Theme::apply(QApplication& app, bool dark) {
         #brand { color: %4; font-size: 14pt; font-weight: 700; letter-spacing: 2px; }
         #brandSub { color: %5; font-size: 8pt; letter-spacing: 1px; }
         QListWidget#nav { background: transparent; border: none; outline: none; padding: 6px 10px; }
-        QListWidget#nav::item { color: %5; padding: 9px 10px; border-radius: 6px; margin: 2px 0; }
+        QListWidget#nav::item { color: %5; padding: 6px 10px; border-radius: 6px; margin: 1px 0; }
         QListWidget#nav::item:hover { background: %6; color: %7; }
         QListWidget#nav::item:selected { background: %8; color: %7; font-weight: 700; border-left: 2px solid %4; border-top-left-radius: 2px; border-bottom-left-radius: 2px; }
         #pageTitle { font-size: 16pt; font-weight: 700; color: %4; letter-spacing: 1px; padding-bottom: 2px; }

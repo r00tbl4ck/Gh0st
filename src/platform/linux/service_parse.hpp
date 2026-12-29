@@ -22,5 +22,7 @@ std::string execStartToCommand(std::string_view value);
 // Curated, labelled properties for the detail pane.
 std::vector<std::pair<std::string, std::string>> curatedProps(const std::map<std::string, std::string>& show);
 bool validUnitName(const std::string& n);
+// Same character rules, accepting .service, .timer and .socket (read-only queries).
+bool validUnitNameAny(const std::string& n);
 
 }  // namespace psm::platform
