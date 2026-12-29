@@ -1,4 +1,5 @@
 #pragma once
+#include "core/timeline.hpp"
 #include <QMainWindow>
 #include <QThread>
 #include <memory>
@@ -16,6 +17,8 @@ class NetworkMonitor;
 class PacketMonitor;
 class MemoryMonitor;
 class DiskMonitor;
+class ServicesMonitor;
+class SecurityMonitor;
 class DnsNameCache;
 
 class MainWindow : public QMainWindow {
@@ -29,6 +32,8 @@ public:
     void setProcessTree(bool on);
     void setConnectionsProtocol(int index);
     void setDnsTab(int index);
+    void selectService(const QString& name);
+    void scanSecurity();
     void startPacketCapture();
     void openPcap(const QString& path);
     void showMemoryProcess(int pid, int tab);
@@ -50,12 +55,20 @@ private:
     class PacketPage* packets_ = nullptr;
     class MemoryPage* memory_ = nullptr;
     class DiskPage* disk_ = nullptr;
-    QThread thread_, netThread_, diskThread_;
+    class ServicesPage* services_ = nullptr;
+    class SecurityPage* security_ = nullptr;
+    class TimelinePage* timelinePage_ = nullptr;
+    QThread thread_, netThread_, diskThread_, svcThread_;
     SystemMonitor* monitor_;
     NetworkMonitor* netMonitor_;
     PacketMonitor* packetMonitor_;
     MemoryMonitor* memoryMonitor_;
     DiskMonitor* diskMonitor_;
+    ServicesMonitor* servicesMonitor_;
+    SecurityMonitor* securityMonitor_;
+    core::TimelineBuilder timelineBuilder_;
+    bool pageSockets_ = false, timelineSockets_ = true;
+    void updateSocketWant();
     std::unique_ptr<DnsNameCache> names_;
 };
 

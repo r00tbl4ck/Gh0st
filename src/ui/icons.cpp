@@ -86,6 +86,34 @@ void draw(QPainter& p, const QString& n) {
             p.drawEllipse(QPointF(xs[i], ys[i]), 2.1, 2.1);
             p.restore();
         }
+    } else if (n == "services") {
+        for (int i = 0; i < 3; ++i) {
+            const double y = 6 + i * 6;
+            p.drawRoundedRect(QRectF(3.5, y - 2.3, 17, 4.6), 2.3, 2.3);
+            p.save();
+            p.setBrush(p.pen().color());
+            p.drawEllipse(QPointF(i == 1 ? 8 : 16, y), 1.5, 1.5);
+            p.restore();
+        }
+    } else if (n == "security") {
+        QPainterPath sh;
+        sh.moveTo(12, 3.5);
+        sh.lineTo(19.5, 6.5);
+        sh.lineTo(19.5, 12);
+        sh.cubicTo(19.5, 16.5, 16, 19.5, 12, 21);
+        sh.cubicTo(8, 19.5, 4.5, 16.5, 4.5, 12);
+        sh.lineTo(4.5, 6.5);
+        sh.closeSubpath();
+        p.drawPath(sh);
+        p.drawLine(QPointF(8.8, 12), QPointF(11, 14.3));
+        p.drawLine(QPointF(11, 14.3), QPointF(15.4, 9.6));
+    } else if (n == "timeline") {
+        p.drawLine(QPointF(5, 4), QPointF(5, 20));
+        for (int i = 0; i < 3; ++i) {
+            const double y = 6 + i * 6;
+            p.drawEllipse(QPointF(5, y), 1.6, 1.6);
+            p.drawLine(QPointF(9, y), QPointF(i == 1 ? 15 : 20, y));
+        }
     } else {
         p.drawEllipse(QPointF(12, 12), 6, 6);
     }

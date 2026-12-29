@@ -82,3 +82,10 @@ Features planned later will document their needs (e.g. packet capture: `CAP_NET_
 * Capture on `any` uses cooked-capture v2 so each packet carries its interface. Loopback frames seen twice by `any` are de-duplicated. The packet list is capped at 100,000 packets; reaching the cap stops the capture and says so.
 * The memory inspector has no write API at all. `readBytes` uses `pread` on `/proc/<pid>/mem`, limited to 64 KiB per call.
 * Not done: per-packet process attribution, TCP stream reassembly, pcapng, memory search/string extraction, per-device latency on kernels without the needed counters (shown as —).
+
+## Phase 5 notes
+* Services use `systemctl`/`journalctl` through `platform/linux/exec` (argv only, no shell, timeouts). Pure parsers live in `service_parse` and are fixture-tested. `list-unit-files` is slow, so its result is cached for a minute. Unit names are validated before they reach systemctl.
+* `ServicesMonitor` and `SecurityMonitor` share a worker thread. Both scopes are polled (every ~6 s, 2.5 s while the Services page is visible) so the timeline sees user services too.
+* The security scanner is on demand (a scan reads maps/environ of every readable process). Findings carry evidence and context; correlation raises a process to Review only when two independent Notable-or-higher checks fire. Every check appears in the report whether or not it ran.
+* `core/timeline` is a pure diff engine (`TimelineBuilder`), unit-tested without a GUI. Network events need the socket table, which is sampled continuously only while the Timeline's "Track network connections" option is on.
+* Not done: eBPF/audit-based exec tracing (would catch sub-interval processes), systemd timers/sockets/mounts, service dependency graph, signature or reputation lookups.

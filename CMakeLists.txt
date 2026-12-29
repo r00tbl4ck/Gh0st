@@ -38,6 +38,11 @@ add_library(psm_core STATIC
   src/platform/linux/sys_parse.cpp
   src/platform/linux/linux_memory.cpp
   src/platform/linux/linux_disk.cpp
+  src/platform/linux/exec.cpp
+  src/platform/linux/service_parse.cpp
+  src/platform/linux/linux_services.cpp
+  src/platform/linux/linux_security.cpp
+  src/core/timeline.cpp
   src/platform/linux/linux_sampler.cpp
   src/platform/linux/linux_inspector.cpp
   src/platform/linux/sampler_factory.cpp
@@ -73,6 +78,10 @@ qt_add_executable(gh0st
   src/ui/packet_page.cpp
   src/ui/memory_page.cpp
   src/ui/disk_page.cpp
+  src/ui/intel_monitors.cpp
+  src/ui/services_page.cpp
+  src/ui/security_page.cpp
+  src/ui/timeline_page.cpp
   src/ui/main_window.cpp
 )
 target_link_libraries(gh0st PRIVATE psm_core Qt6::Widgets)
@@ -92,4 +101,7 @@ if(PSM_BUILD_TESTS)
   add_executable(psm_system_tests tests/test_system.cpp)
   target_link_libraries(psm_system_tests PRIVATE psm_core Threads::Threads)
   add_test(NAME system COMMAND psm_system_tests WORKING_DIRECTORY ${CMAKE_BINARY_DIR})
+  add_executable(psm_intel_tests tests/test_intel.cpp)
+  target_link_libraries(psm_intel_tests PRIVATE psm_core Threads::Threads)
+  add_test(NAME intel COMMAND psm_intel_tests WORKING_DIRECTORY ${CMAKE_BINARY_DIR})
 endif()

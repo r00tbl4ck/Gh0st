@@ -1,8 +1,14 @@
 # Gh0st
 
-Native Qt 6 / C++20 system monitor and process-intelligence tool for Linux. **Status: Phase 4 of 6** (see `docs/ARCHITECTURE.md`).
+Native Qt 6 / C++20 system monitor and process-intelligence tool for Linux. **Status: Phase 5 of 6** (see `docs/ARCHITECTURE.md`).
 
 **Look.** Matrix/terminal theme: phosphor green on black, monospace font, an optional animated "digital rain" background (Settings → Effects; only animates while the window is focused), scanlines, corner-bracket panels. A light "paper terminal" variant is under Settings → Theme.
+
+## Implemented (Phase 5)
+
+* **Services** – every systemd service (system and user scope): state, enabled/disabled, main PID, memory and CPU from cgroup accounting, a filter, failed units tinted, and a detail pane with the unit's properties (command, dependencies, drop-ins) and recent journal. Start / stop / restart / enable / disable run `systemctl` after a confirmation; core services (dbus, logind, display manager, NetworkManager, user@…) require typing the unit name. System scope relies on your desktop's polkit prompt, Gh0st never escalates by itself.
+* **Security Intelligence** – evidence-based findings, never verdicts. Each shows the exact evidence and how it can be harmless: executables in `/tmp`, `/dev/shm`, memfd or deleted while running; processes named like kernel threads that are not; non-root processes holding capabilities; ptrace attachments; writable+executable memory; `LD_PRELOAD`/`LD_AUDIT` injection and `/etc/ld.so.preload` (known Steam/MangoHud/GameMode overlays are recognised and shown as Info); listeners reachable from the network and connections to public addresses; autostart/cron entries (newer than 7 days flagged); weak kernel hardening sysctls. Several independent Notable signals on one process raise it to Review. A "Checks run" tab lists every check, whether it ran and what it could not cover (other users' processes need root).
+* **Event Timeline** – process start/exit (with parent and lifetime), connections and listeners opening/closing, interface link/address changes, service state changes. Built from consecutive samples, so times are as precise as the refresh interval; what was running at start-up is a baseline, not a burst of events. Filter by category, severity and text; pause; connection tracking can be turned off (it samples every process's sockets).
 
 ## Implemented (Phase 4)
 
@@ -73,13 +79,15 @@ The tests check the `/proc` parsers against fixtures (including process names co
 exercise the sampler on the live system: the test process finds itself, spawns a CPU-burning child and verifies PID, PPID,
 command line, CPU %, started/exited detection, and that processes vanishing mid-scan or a missing `/proc` never crash it.
 
+The `intel` test covers Phase 5: systemctl parsers on fixtures, a real transient systemd **user** service (started, listed, inspected, journal read, stopped), timeline diffs on synthetic snapshots (baselines, pid reuse, TIME_WAIT noise, failed services), and the security scanner against conditions planted in child processes (binary run from /tmp then deleted, deleted binary elsewhere, LD_PRELOAD, Steam-overlay preload, writable+executable memory, a fake kernel-thread name, listening sockets) plus fixture directories for cron/autostart/ld.so.preload/sysctl.
+
 The `system` test covers Phase 4: packet dissection (SYN with options, TLS SNI, HTTP, ARP, ICMP, DNS, truncations and random mutations), pcap save/load round trips, BPF validation, a live capture inside a private network namespace (skipped with a message if unavailable), `smaps`/`maps`/`mountinfo`/`diskstats` parsers on fixtures, live memory inspection of the test process (an anonymous half-touched mapping, a W+X mapping, a memfd, byte reads of self/child/unmapped/pid 1), and live disk statistics around a 64 MiB write.
 
 The `net` test covers Phase 3: `/proc/net` parsers, IPv4/IPv6/UDP/TCP and DNS decoders (all truncations and thousands of random mutations of real packets), query/response pairing, the live sampler against sockets the test opens itself (TCP/UDP/IPv6/Unix, owned by the test and by a forked child), interface counters and rates measured over 1 MiB pushed through loopback, and a **real packet capture**: the test enters a private user + network namespace (where it is root and has its own loopback), runs a DNS client and server on it, and checks that the capture sees exactly one query and one response, attributes the query to the right process, and measures the latency. If unprivileged namespaces are disabled the test prints `SKIPPED` and says why.
 
 Headless UI check / screenshot (no display needed):
 ```bash
-QT_QPA_PLATFORM=offscreen ./build/gh0st --grab shot.png --page 1 --tree          # 0 dashboard, 1 processes, 2 details, 3 network, 4 connections, 5 ports, 6 DNS, 7 packets, 8 memory, 9 disk, 10 settings
+QT_QPA_PLATFORM=offscreen ./build/gh0st --grab shot.png --page 1 --tree          # 0 dashboard, 1 processes, 2 details, 3 network, 4 connections, 5 ports, 6 DNS, 7 packets, 8 memory, 9 disk, 10 services, 11 security, 12 timeline, 13 settings
 QT_QPA_PLATFORM=offscreen ./build/gh0st --grab shot.png --inspect <pid> --tab 2   # tabs: 0 overview … 5 security
 QT_QPA_PLATFORM=offscreen ./build/gh0st --grab shot.png --page 4 --proto 1        # connections, TCP only
 QT_QPA_PLATFORM=offscreen ./build/gh0st --grab shot.png --page 6 --dns-start      # needs CAP_NET_RAW, otherwise shows why not

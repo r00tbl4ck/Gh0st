@@ -22,7 +22,7 @@ int main(int argc, char** argv) {
     cli.addVersionOption();
     QCommandLineOption exportIcon("export-icon", "Write the application icon (256x256 PNG) to <file> and exit.", "file");
     QCommandLineOption grab("grab", "Render the window to <file> after a short delay, then exit (for testing/docs).", "file");
-    QCommandLineOption page("page", "Page index to show with --grab (0=Dashboard, 1=Processes, 2=Details, 3=Network, 4=Connections, 5=Ports, 6=DNS Monitor, 7=Packet Inspector, 8=Memory, 9=Disk, 10=Settings).", "n", "0");
+    QCommandLineOption page("page", "Page index to show with --grab (0=Dashboard, 1=Processes, 2=Details, 3=Network, 4=Connections, 5=Ports, 6=DNS Monitor, 7=Packet Inspector, 8=Memory, 9=Disk, 10=Services, 11=Security, 12=Timeline, 13=Settings).", "n", "0");
     QCommandLineOption inspectOpt("inspect", "With --grab: inspect this PID on the details page.", "pid");
     QCommandLineOption tab("tab", "With --inspect: details tab index (0-5).", "n", "0");
     QCommandLineOption tree("tree", "Start the Processes page in tree view.");
@@ -31,6 +31,8 @@ int main(int argc, char** argv) {
     QCommandLineOption dnsStart("dns-start", "Start the DNS capture immediately (needs CAP_NET_RAW; failures are shown on the DNS page).");
     QCommandLineOption pcap("pcap", "Open this capture file on the Packet Inspector at startup.", "file");
     QCommandLineOption pktStart("packets-start", "Start a capture on the Packet Inspector at startup (needs CAP_NET_RAW).");
+    QCommandLineOption svcSel("service", "With --page 10: select this service unit, e.g. sshd.service.", "unit");
+    QCommandLineOption scanOpt("scan", "With --page 11: run a security scan at startup.");
     QCommandLineOption memPid("mem-pid", "With --page 8: inspect the address space of this PID.", "pid");
     QCommandLineOption memTab("mem-tab", "With --page 8: tab index (0=System, 1=Process address space).", "n");
     QCommandLineOption diskTab("disk-tab", "With --page 9: tab index (0=Devices, 1=Filesystems, 2=Processes).", "n");
@@ -42,6 +44,8 @@ int main(int argc, char** argv) {
     cli.addOption(dnsStart);
     cli.addOption(pcap);
     cli.addOption(pktStart);
+    cli.addOption(svcSel);
+    cli.addOption(scanOpt);
     cli.addOption(memPid);
     cli.addOption(memTab);
     cli.addOption(diskTab);
@@ -63,6 +67,8 @@ int main(int argc, char** argv) {
     if (cli.isSet(proto)) w.setConnectionsProtocol(cli.value(proto).toInt());
     if (cli.isSet(dnsStart)) w.startDnsCapture();
     if (cli.isSet(pktStart)) w.startPacketCapture();
+    if (cli.isSet(scanOpt)) w.scanSecurity();
+    if (cli.isSet(svcSel)) QTimer::singleShot(3000, &w, [&] { w.selectService(cli.value(svcSel)); });
     if (cli.isSet(pcap)) w.openPcap(cli.value(pcap));
     if (cli.isSet(memPid) || cli.isSet(memTab)) w.showMemoryProcess(cli.value(memPid).toInt(), cli.isSet(memTab) ? cli.value(memTab).toInt() : 1);
     if (cli.isSet(diskTab)) w.setDiskTab(cli.value(diskTab).toInt());
