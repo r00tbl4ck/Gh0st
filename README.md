@@ -2,6 +2,20 @@
 
 Native Qt 6 / C++20 system monitor and process-intelligence tool for Linux. **Status: Phase 6 of 6 (all planned phases implemented)** (see `docs/ARCHITECTURE.md`).
 
+![Dashboard](docs/screenshots/dashboard.png)
+
+<details><summary>More screenshots</summary>
+
+| | |
+|---|---|
+| ![Processes](docs/screenshots/processes.png) | ![Connections](docs/screenshots/connections.png) |
+| ![Packet Inspector](docs/screenshots/packets.png) | ![Security Intelligence](docs/screenshots/security.png) |
+| ![Memory](docs/screenshots/memory.png) | ![Event Timeline](docs/screenshots/timeline.png) |
+
+</details>
+
+*Screenshots were taken inside a throwaway user/PID/network namespace with a small demo workload (a web server, a few `nc` listeners, a deleted-from-/tmp binary and an `LD_PRELOAD` example for the security page), so they show real Gh0st output without any real machine's processes, users or addresses. The packet capture is the small synthetic file used by the tests.*
+
 **Look.** Matrix/terminal theme: phosphor green on black, monospace font, an optional animated "digital rain" background (Settings → Effects; only animates while the window is focused), scanlines, corner-bracket panels. A light "paper terminal" variant is under Settings → Theme.
 
 ## Extras after Phase 6

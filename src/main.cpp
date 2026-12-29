@@ -22,6 +22,7 @@ int main(int argc, char** argv) {
     cli.addVersionOption();
     QCommandLineOption exportIcon("export-icon", "Write the application icon (256x256 PNG) to <file> and exit.", "file");
     QCommandLineOption grab("grab", "Render the window to <file> after a short delay, then exit (for testing/docs).", "file");
+    QCommandLineOption grabDelay("grab-delay", "Milliseconds to wait before --grab/--export (default 4500).", "ms", "4500");
     QCommandLineOption page("page", "Page index to show with --grab (0=Dashboard, 1=Processes, 2=Details, 3=Network, 4=Connections, 5=Ports, 6=DNS Monitor, 7=Packet Inspector, 8=Memory, 9=Disk, 10=Services, 11=Timers & Sockets, 12=Security, 13=Timeline, 14=Settings).", "n", "0");
     QCommandLineOption exportOpt("export", "Write the --page table to <file> (.json or .csv) after a short delay, then exit.", "file");
     QCommandLineOption exportRaw("export-raw", "With --export and a .csv file: raw numbers instead of displayed text.");
@@ -41,6 +42,7 @@ int main(int argc, char** argv) {
     QCommandLineOption diskTab("disk-tab", "With --page 9: tab index (0=Devices, 1=Filesystems, 2=Processes).", "n");
     QCommandLineOption light("light", "Use the light theme for this run.");
     cli.addOption(grab);
+    cli.addOption(grabDelay);
     cli.addOption(exportOpt);
     cli.addOption(exportRaw);
     cli.addOption(page);
@@ -83,7 +85,7 @@ int main(int argc, char** argv) {
     w.show();
 
     if (cli.isSet(exportOpt)) {
-        QTimer::singleShot(4500, &app, [&] {
+        QTimer::singleShot(cli.value(grabDelay).toInt(), &app, [&] {
             QString err;
             const bool ok = w.exportCurrentTo(cli.value(exportOpt), cli.isSet(exportRaw), &err);
             if (!ok) fprintf(stderr, "export failed: %s\n", qPrintable(err));
@@ -92,7 +94,7 @@ int main(int argc, char** argv) {
     }
     if (cli.isSet(grab)) {
         const QString file = cli.value(grab);
-        QTimer::singleShot(4500, &app, [&] {
+        QTimer::singleShot(cli.value(grabDelay).toInt(), &app, [&] {
             const bool ok = w.grab().save(file);
             QApplication::exit(ok ? 0 : 1);
         });
