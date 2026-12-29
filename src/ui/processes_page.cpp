@@ -15,12 +15,17 @@
 #include <QTableView>
 #include <QVBoxLayout>
 
+#include <QShortcut>
+
+#include "ui/process_actions.hpp"
 #include "ui/process_table_model.hpp"
 #include "ui/process_tree_model.hpp"
 
 namespace psm::ui {
 
-ProcessesPage::ProcessesPage(QWidget* parent) : QWidget(parent) {
+ProcessesPage::ProcessesPage(QWidget* parent) : QWidget(parent), actions_(new ProcessActions(this)) {
+    connect(actions_, &ProcessActions::finished, this, &ProcessesPage::statusMessage);
+    // (Delete-key shortcuts are registered once the views exist, below)
     auto* root = new QVBoxLayout(this);
     root->setContentsMargins(24, 20, 24, 16);
     root->setSpacing(10);
@@ -84,6 +89,13 @@ ProcessesPage::ProcessesPage(QWidget* parent) : QWidget(parent) {
     stack_ = new QStackedWidget;
     stack_->addWidget(view_);
     stack_->addWidget(tree_);
+    for (QWidget* w : {static_cast<QWidget*>(view_), static_cast<QWidget*>(tree_)}) {
+        auto* del = new QShortcut(QKeySequence(Qt::Key_Delete), w);
+        del->setContext(Qt::WidgetShortcut);
+        connect(del, &QShortcut::activated, this, [this] {
+            if (const core::ProcessInfo* p = selectedProcess()) actions_->sendSignal(*p, core::SignalAction::Terminate);
+        });
+    }
     root->addWidget(stack_, 1);
 
     // Default layout, overridden by saved state if present.
@@ -176,6 +188,28 @@ void ProcessesPage::showContextMenu(const QPoint& pos) {
     connect(inspect, &QAction::triggered, this, [this, p = p->pid] { emit inspectRequested(p); });
     QAction* mem = menu.addAction("Inspect memory…");
     connect(mem, &QAction::triggered, this, [this, p = p->pid] { emit memoryRequested(p); });
+    menu.addSeparator();
+    {   // process management: every action asks for confirmation; unavailable ones say why
+        const QString why = actions_->unavailableReason(*p);
+        const core::ProcessInfo copy = *p;
+        auto addAct = [&](const QString& label, bool enabled, auto fn) {
+            QAction* a = menu.addAction(label);
+            a->setEnabled(enabled && why.isEmpty());
+            if (!why.isEmpty()) a->setToolTip(why);
+            connect(a, &QAction::triggered, this, fn);
+        };
+        const bool stopped = p->state == 'T' || p->state == 't';
+        addAct("Terminate…	Del", true, [this, copy] { actions_->sendSignal(copy, core::SignalAction::Terminate); });
+        addAct("Kill (force)…", true, [this, copy] { actions_->sendSignal(copy, core::SignalAction::Kill); });
+        addAct("Suspend…", !stopped, [this, copy] { actions_->sendSignal(copy, core::SignalAction::Suspend); });
+        addAct("Resume", stopped, [this, copy] { actions_->sendSignal(copy, core::SignalAction::Resume); });
+        addAct("Set priority…", true, [this, copy] { actions_->changePriority(copy); });
+        addAct("Set CPU affinity…", true, [this, copy] { actions_->changeAffinity(copy); });
+        if (!why.isEmpty()) {
+            QAction* w = menu.addAction("Unavailable: " + why);
+            w->setEnabled(false);
+        }
+    }
     menu.addSeparator();
     addCopy("Copy PID", pid);
     addCopy("Copy name", name);

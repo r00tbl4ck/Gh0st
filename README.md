@@ -1,8 +1,15 @@
 # Gh0st
 
-Native Qt 6 / C++20 system monitor and process-intelligence tool for Linux. **Status: Phase 5 of 6** (see `docs/ARCHITECTURE.md`).
+Native Qt 6 / C++20 system monitor and process-intelligence tool for Linux. **Status: Phase 6 of 6 (all planned phases implemented)** (see `docs/ARCHITECTURE.md`).
 
 **Look.** Matrix/terminal theme: phosphor green on black, monospace font, an optional animated "digital rain" background (Settings → Effects; only animates while the window is focused), scanlines, corner-bracket panels. A light "paper terminal" variant is under Settings → Theme.
+
+## Implemented (Phase 6)
+
+* **Export** – `File → Export current view…` (Ctrl+E) saves the table you are looking at, exactly as filtered, sorted and column-selected, as CSV (values as shown), CSV (raw numbers: bytes, percentages, epoch seconds) or JSON (raw numbers). Writes are atomic (temp file + rename). Text that a spreadsheet would run as a formula (`=`, `+`, `@`, a leading `-`) gets an apostrophe prefix in CSV so opening a file can never execute anything; invalid UTF-8 in process names is repaired rather than corrupting the file. `File → Export security report (JSON)…` saves the full report with evidence, context and per-check coverage. Headless: `gh0st --page 1 --export out.json` (or `.csv`, `--export-raw`).
+* **Process management** (Processes page: right-click, or Del for Terminate) – Terminate (SIGTERM), Kill (SIGKILL), Suspend (SIGSTOP), Resume (SIGCONT), nice value (priority) and CPU affinity. Every destructive action asks first with *Cancel* as the default. Root-owned processes and critical ones (PID 1, systemd user manager, display server/compositor, login manager, D-Bus, NetworkManager…) require typing the process name. Gh0st itself and kernel threads are refused with an explanation. The backend (not just the UI) enforces this: it never signals PID 0/1/-1 or itself, and it refuses when the PID no longer belongs to the process you were shown (PID reuse); signals go through a pidfd so a recycled PID cannot be hit between check and send. Failures say why (for example *permission denied: lowering a nice value needs CAP_SYS_NICE*). Gh0st never escalates privileges: to manage other users' processes, run it as that user or as root yourself.
+* **Polish** – menu bar with keyboard shortcuts (Ctrl+1…9 pages, Ctrl+PgUp/PgDn, Ctrl+E, Del), Help → permissions and limits, About; named worker threads (`gh0st-sys/net/disk/svc` in `top -H`).
+* **Performance** – the scanline/vignette overlay is rendered once per size instead of every rain frame: on the Processes page total CPU went from about 48 % to 16 % of one core (offscreen, rain on, interval 1 s). Typical use: Dashboard ≈ 8 %, Processes ≈ 16 %, about 80 MiB RSS; the "Track network connections" option of the Timeline costs ≈ 4 % (socket-table scan of every process each second). Turn the rain off in Settings → Effects to save more. Budgets are enforced by tests (export of 50 000 rows, full process sample, security scan).
 
 ## Implemented (Phase 5)
 
@@ -71,6 +78,19 @@ cmake --build build
 ```
 Install (optional): `sudo cmake --install build` (installs `gh0st` to `/usr/local/bin`).
 
+## Permissions and limits at a glance
+| Feature | Needs | Without it |
+|---|---|---|
+| Processes, CPU, memory, disk, interfaces | nothing | – |
+| Other users' process details (exe, maps, environ, fds) | root | shown as restricted; counted in the Security page |
+| Packet capture, DNS monitor | `sudo setcap cap_net_raw+ep build/gh0st` (lost on every rebuild) | the page explains how to grant it |
+| Memory inspector | ptrace access to the process (your own, or root) | read-only; refuses with the reason; never writes |
+| Services start/stop/enable | polkit prompt from your desktop (system scope) | the systemctl error is shown |
+| Signals / nice / affinity | own processes; lowering nice or acting on others needs privileges you grant | refused with the kernel's reason |
+| Event timeline | Gh0st running | no history before start; resolution = refresh interval |
+
+Not covered: eBPF/audit-level exec tracing, firewall rule inspection, non-systemd init systems (Services page reports that systemctl is unavailable), BSD/macOS/Windows (the `core` layer is platform-neutral; only `platform/linux` would need a sibling).
+
 ## Testing
 ```bash
 ctest --test-dir build --output-on-failure
@@ -78,6 +98,8 @@ ctest --test-dir build --output-on-failure
 The tests check the `/proc` parsers against fixtures (including process names containing spaces and parentheses), and
 exercise the sampler on the live system: the test process finds itself, spawns a CPU-burning child and verifies PID, PPID,
 command line, CPU %, started/exited detection, and that processes vanishing mid-scan or a missing `/proc` never crash it.
+
+The `export` test covers Phase 6: CSV/JSON escaping, formula-injection guard, invalid UTF-8 repair, duplicate column names, the security report JSON, the process-protection policy, **real child processes** being suspended/resumed/terminated/killed (including one that ignores SIGTERM), nice and affinity changes (and the honest error when lowering a nice value without privilege), refusal on a stale start time, on PID 1, on itself, and performance budgets. `ui_actions` drives the real confirmation dialogs offscreen (cancel does nothing, the safe default button, typed-name confirmation, refusals without dialogs). `ui_page_0…13`, `ui_export_csv/json` start the whole application offscreen on every page with live data and fail on Qt warnings.
 
 The `intel` test covers Phase 5: systemctl parsers on fixtures, a real transient systemd **user** service (started, listed, inspected, journal read, stopped), timeline diffs on synthetic snapshots (baselines, pid reuse, TIME_WAIT noise, failed services), and the security scanner against conditions planted in child processes (binary run from /tmp then deleted, deleted binary elsewhere, LD_PRELOAD, Steam-overlay preload, writable+executable memory, a fake kernel-thread name, listening sockets) plus fixture directories for cron/autostart/ld.so.preload/sysctl.
 
@@ -94,4 +116,5 @@ QT_QPA_PLATFORM=offscreen ./build/gh0st --grab shot.png --page 6 --dns-start    
 QT_QPA_PLATFORM=offscreen ./build/gh0st --grab shot.png --page 7 --pcap file.pcap  # open a capture
 QT_QPA_PLATFORM=offscreen ./build/gh0st --grab shot.png --page 8 --mem-pid 1234    # address space of a PID
 QT_QPA_PLATFORM=offscreen ./build/gh0st --grab shot.png --page 9 --disk-tab 2      # 0 devices, 1 filesystems, 2 processes
+QT_QPA_PLATFORM=offscreen ./build/gh0st --page 1 --export processes.json           # headless export of a page's table
 ```

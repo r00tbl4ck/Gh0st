@@ -1,4 +1,5 @@
 #pragma once
+#include <QPixmap>
 #include <QStackedWidget>
 #include <QTimer>
 #include <QWidget>
@@ -26,6 +27,9 @@ private:
     void tick();
     std::vector<Column> cols_;
     QTimer timer_;
+    QPixmap overlay_;        // scanlines + vignette, rendered once per size/theme (repainting them every rain frame was the main cost)
+    QRgb overlayKey_ = 0;
+    QSize overlaySize_;
     quint32 frame_ = 0;
 };
 

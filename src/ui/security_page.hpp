@@ -19,6 +19,7 @@ class SecurityPage : public QWidget {
 public:
     explicit SecurityPage(QWidget* parent = nullptr);
     bool everScanned() const { return scanned_; }
+    core::SecurityReportPtr lastReport() const { return report_; }
     void selectFirst();
 
 public slots:

@@ -49,8 +49,8 @@ docs/
 | 2 | Process details page (overview, threads, file descriptors, libraries, environment, ids + capabilities), process tree, inspect/exit handling | **done** |
 | 3 | Connections (`/proc/net` + inode→PID mapping), ports and exposure, DNS monitor (libpcap), interfaces and throughput | **done** |
 | 4 | Packet capture (libpcap, needs CAP_NET_RAW), memory maps, disk I/O | **done** |
-| 5 | systemd services (D-Bus), security heuristics with evidence, event timeline | planned |
-| 6 | CSV/JSON export, signal/priority/affinity controls with confirmation, optimization, polish | planned |
+| 5 | systemd services, security heuristics with evidence, event timeline | **done** |
+| 6 | CSV/JSON export, signal/priority/affinity controls with confirmation, optimization, polish | **done** |
 
 The sidebar only lists pages that exist; unfinished features are not stubbed in the UI.
 
@@ -89,3 +89,8 @@ Features planned later will document their needs (e.g. packet capture: `CAP_NET_
 * The security scanner is on demand (a scan reads maps/environ of every readable process). Findings carry evidence and context; correlation raises a process to Review only when two independent Notable-or-higher checks fire. Every check appears in the report whether or not it ran.
 * `core/timeline` is a pure diff engine (`TimelineBuilder`), unit-tested without a GUI. Network events need the socket table, which is sampled continuously only while the Timeline's "Track network connections" option is on.
 * Not done: eBPF/audit-based exec tracing (would catch sub-interval processes), systemd timers/sockets/mounts, service dependency graph, signature or reputation lookups.
+
+## Phase 6 notes
+* `core/export` is pure (table model -> CSV/JSON strings); `ui/export_util` reads the visible QTableView through its proxy (visual column order, hidden columns skipped, raw value from `Qt::UserRole+1`).
+* `core/proccontrol` holds the safety policy (`classifyProcess`) so UI and backend agree; `platform/linux/linux_proccontrol` enforces the hard refusals and uses `pidfd_open`/`pidfd_send_signal`. nice/affinity have no pidfd variant, so they are checked against the start time immediately before the syscall (a window of microseconds, documented). `ui/process_actions` owns the dialogs; the calls are single syscalls and run on the GUI thread.
+* Performance: the dominant cost was repainting scanlines (`drawLines` fans out to Qt's raster thread pool) on every rain frame; the overlay is now a cached pixmap keyed by size and theme.

@@ -15,6 +15,7 @@ namespace psm::ui {
 
 class ProcessTableModel;
 class ProcessTreeModel;
+class ProcessActions;
 
 class ProcessesPage : public QWidget {
     Q_OBJECT
@@ -29,6 +30,7 @@ public slots:
 signals:
     void inspectRequested(int pid);
     void memoryRequested(int pid);
+    void statusMessage(QString text, bool ok);
 
 private:
     void setTreeMode(bool tree);
@@ -45,6 +47,7 @@ private:
     QCheckBox* treeToggle_;
     QLineEdit* search_;
     QLabel* count_;
+    ProcessActions* actions_;
     int total_ = 0;
 };
 

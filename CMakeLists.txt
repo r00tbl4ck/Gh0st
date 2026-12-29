@@ -43,6 +43,9 @@ add_library(psm_core STATIC
   src/platform/linux/linux_services.cpp
   src/platform/linux/linux_security.cpp
   src/core/timeline.cpp
+  src/core/export.cpp
+  src/core/proccontrol.cpp
+  src/platform/linux/linux_proccontrol.cpp
   src/platform/linux/linux_sampler.cpp
   src/platform/linux/linux_inspector.cpp
   src/platform/linux/sampler_factory.cpp
@@ -79,6 +82,8 @@ qt_add_executable(gh0st
   src/ui/memory_page.cpp
   src/ui/disk_page.cpp
   src/ui/intel_monitors.cpp
+  src/ui/export_util.cpp
+  src/ui/process_actions.cpp
   src/ui/services_page.cpp
   src/ui/security_page.cpp
   src/ui/timeline_page.cpp
@@ -104,4 +109,26 @@ if(PSM_BUILD_TESTS)
   add_executable(psm_intel_tests tests/test_intel.cpp)
   target_link_libraries(psm_intel_tests PRIVATE psm_core Threads::Threads)
   add_test(NAME intel COMMAND psm_intel_tests WORKING_DIRECTORY ${CMAKE_BINARY_DIR})
+  add_executable(psm_export_tests tests/test_export.cpp)
+  target_link_libraries(psm_export_tests PRIVATE psm_core Threads::Threads)
+  add_test(NAME export COMMAND psm_export_tests WORKING_DIRECTORY ${CMAKE_BINARY_DIR})
+
+  qt_add_executable(psm_ui_action_tests tests/test_ui_actions.cpp src/ui/process_actions.cpp)
+  target_include_directories(psm_ui_action_tests PRIVATE src)
+  target_link_libraries(psm_ui_action_tests PRIVATE psm_core Qt6::Widgets)
+  add_test(NAME ui_actions COMMAND psm_ui_action_tests)
+  set_tests_properties(ui_actions PROPERTIES TIMEOUT 60 LABELS ui)
+
+  # GUI smoke tests: every page is created, filled with live data, rendered offscreen and must not log Qt warnings.
+  file(MAKE_DIRECTORY ${CMAKE_BINARY_DIR}/smoke)
+  foreach(PAGE RANGE 0 13)
+    add_test(NAME ui_page_${PAGE} COMMAND gh0st --page ${PAGE} --grab ${CMAKE_BINARY_DIR}/smoke/page${PAGE}.png)
+    set_tests_properties(ui_page_${PAGE} PROPERTIES
+      ENVIRONMENT "QT_QPA_PLATFORM=offscreen;HOME=${CMAKE_BINARY_DIR}/smoke"
+      FAIL_REGULAR_EXPRESSION "QObject::|QSocketNotifier|QBasicTimer|Unhandled|ASSERT|QML|Cannot|qt.qpa.*fail"
+      TIMEOUT 60 LABELS ui)
+  endforeach()
+  add_test(NAME ui_export_csv COMMAND gh0st --page 1 --export ${CMAKE_BINARY_DIR}/smoke/processes.csv)
+  add_test(NAME ui_export_json COMMAND gh0st --page 1 --export ${CMAKE_BINARY_DIR}/smoke/processes.json)
+  set_tests_properties(ui_export_csv ui_export_json PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen;HOME=${CMAKE_BINARY_DIR}/smoke" TIMEOUT 60 LABELS ui)
 endif()

@@ -34,6 +34,7 @@ public:
     void setDnsTab(int index);
     void selectService(const QString& name);
     void scanSecurity();
+    bool exportCurrentTo(const QString& path, bool rawCsv, QString* error);
     void startPacketCapture();
     void openPcap(const QString& path);
     void showMemoryProcess(int pid, int tab);
@@ -41,6 +42,9 @@ public:
     void startDnsCapture();   // same as pressing "Start capture" on the DNS page
 
 private:
+    void setupMenus();
+    void exportCurrentView();
+    void exportSecurityReport();
     void refreshIcons();
     void onSnapshot(psm::core::SnapshotPtr s);
 

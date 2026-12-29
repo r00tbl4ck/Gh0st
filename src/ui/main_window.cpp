@@ -20,6 +20,17 @@
 #include "ui/disk_monitor.hpp"
 #include "ui/disk_page.hpp"
 #include "ui/dns_page.hpp"
+#include <QAction>
+#include <QDir>
+#include <QFileDialog>
+#include <QKeySequence>
+#include <QMenuBar>
+#include <QMessageBox>
+#include <QShortcut>
+#include <QTableView>
+
+#include "core/export.hpp"
+#include "ui/export_util.hpp"
 #include "ui/intel_monitors.hpp"
 #include "ui/memory_monitor.hpp"
 #include "ui/memory_page.hpp"
@@ -126,6 +137,11 @@ MainWindow::MainWindow() {
     connect(nav_, &QListWidget::currentRowChanged, pages_, &QStackedWidget::setCurrentIndex);
     nav_->setCurrentRow(0);
 
+    thread_.setObjectName("gh0st-sys");
+    netThread_.setObjectName("gh0st-net");
+    diskThread_.setObjectName("gh0st-disk");
+    svcThread_.setObjectName("gh0st-svc");
+    setupMenus();
     status_ = new QLabel("Waiting for first sample…");
     statusBar()->addWidget(status_, 1);
 
@@ -145,6 +161,9 @@ MainWindow::MainWindow() {
         nav_->setCurrentRow(2);
     };
     connect(procs, &ProcessesPage::inspectRequested, this, inspect);
+    connect(procs, &ProcessesPage::statusMessage, this, [this](QString t, bool ok) {
+        statusBar()->showMessage((ok ? "✓ " : "✗ ") + t, 12000);
+    });
     connect(conns, &ConnectionsPage::inspectRequested, this, inspect);
     connect(ports, &PortsPage::inspectRequested, this, inspect);
     connect(dns, &DnsPage::inspectRequested, this, inspect);
@@ -341,6 +360,106 @@ void MainWindow::onSnapshot(core::SnapshotPtr s) {
                          .arg(s->processCount).arg(s->threadCount)
                          .arg(s->sampleCostMs, 0, 'f', 1)
                          .arg(SettingsPage::savedIntervalMs() / 1000.0, 0, 'g', 2));
+}
+
+}  // namespace psm::ui
+
+namespace psm::ui {
+
+void MainWindow::setupMenus() {
+    QMenu* file = menuBar()->addMenu("&File");
+    QAction* exp = file->addAction("&Export current view…");
+    exp->setShortcut(QKeySequence("Ctrl+E"));
+    exp->setToolTip("Save the visible table (filtered, sorted, visible columns) as CSV or JSON");
+    connect(exp, &QAction::triggered, this, [this] { exportCurrentView(); });
+    QAction* expSec = file->addAction("Export &security report (JSON)…");
+    connect(expSec, &QAction::triggered, this, [this] { exportSecurityReport(); });
+    file->addSeparator();
+    QAction* quit = file->addAction("&Quit");
+    quit->setShortcut(QKeySequence::Quit);
+    connect(quit, &QAction::triggered, this, &QWidget::close);
+
+    QMenu* view = menuBar()->addMenu("&View");
+    for (int i = 0; i < 9 && i < nav_->count(); ++i) {
+        QAction* a = view->addAction(nav_->item(i)->text());
+        a->setShortcut(QKeySequence(QString("Ctrl+%1").arg(i + 1)));
+        connect(a, &QAction::triggered, this, [this, i] { nav_->setCurrentRow(i); });
+    }
+    view->addSeparator();
+    QAction* next = view->addAction("Next page");
+    next->setShortcut(QKeySequence("Ctrl+PgDown"));
+    connect(next, &QAction::triggered, this, [this] { nav_->setCurrentRow((nav_->currentRow() + 1) % nav_->count()); });
+    QAction* prev = view->addAction("Previous page");
+    prev->setShortcut(QKeySequence("Ctrl+PgUp"));
+    connect(prev, &QAction::triggered, this, [this] { nav_->setCurrentRow((nav_->currentRow() + nav_->count() - 1) % nav_->count()); });
+
+    QMenu* help = menuBar()->addMenu("&Help");
+    QAction* perms = help->addAction("Permissions and limits");
+    connect(perms, &QAction::triggered, this, [this] {
+        QMessageBox::information(this, "Permissions and limits",
+                                 "Gh0st runs as your user and never escalates by itself.\n\n"
+                                 "• Packet capture and DNS monitoring need CAP_NET_RAW:\n  sudo setcap cap_net_raw+ep <path to gh0st>\n  (a rebuild removes it again)\n"
+                                 "• Other users' processes: their executables, memory maps, environments and sockets cannot be read without root.\n"
+                                 "• Memory inspection reads only processes you may ptrace; it never writes.\n"
+                                 "• Service start/stop/enable use systemctl; system units ask your desktop for authentication (polkit).\n"
+                                 "• Signals, priority and affinity work on your own processes; raising priority or acting on root-owned processes needs privileges you have to grant yourself.\n"
+                                 "• The timeline only sees changes while Gh0st runs, at the refresh interval's resolution.");
+    });
+    QAction* keys = help->addAction("Keyboard shortcuts");
+    connect(keys, &QAction::triggered, this, [this] {
+        QMessageBox::information(this, "Keyboard shortcuts",
+                                 "Ctrl+1 … Ctrl+9   go to page 1–9\nCtrl+PgUp / PgDn   previous / next page\nCtrl+E   export the current table\nDel   terminate the selected process (asks first)\nCtrl+Q   quit");
+    });
+    help->addSeparator();
+    QAction* about = help->addAction("&About Gh0st");
+    connect(about, &QAction::triggered, this, [this] {
+        QMessageBox::about(this, "About Gh0st",
+                           QString("<b>Gh0st</b> 0.6<br>System monitor and process-intelligence tool for Linux.<br>Qt %1 · C++20<br><br>"
+                                   "Everything shown comes from /proc, /sys, systemd and libpcap on this machine; nothing is simulated or sent anywhere.")
+                               .arg(qVersion()));
+    });
+}
+
+void MainWindow::exportCurrentView() {
+    QWidget* page = pages_->currentWidget();
+    QTableView* v = mainTableOf(page);
+    const QString name = nav_->currentItem() ? nav_->currentItem()->text() : QString("view");
+    if (!v) {
+        statusBar()->showMessage(QString("The %1 page has no table to export.").arg(name), 8000);
+        return;
+    }
+    const QString msg = exportViewDialog(v, name, this);
+    if (!msg.isEmpty()) statusBar()->showMessage(msg, 15000);
+}
+
+void MainWindow::exportSecurityReport() {
+    auto rep = security_->lastReport();
+    if (!rep) {
+        statusBar()->showMessage("Run a security scan first (Security page → Scan now).", 8000);
+        return;
+    }
+    const QString path = QFileDialog::getSaveFileName(this, "Export security report", QDir::homePath() + "/gh0st-security-report.json", "JSON (*.json)");
+    if (path.isEmpty()) return;
+    QString err;
+    const std::string body = core::securityReportToJson(*rep, core::isoTimeNow());
+    if (!writeFileAtomic(path, QByteArray::fromStdString(body), &err)) statusBar()->showMessage("Export failed: " + err, 15000);
+    else statusBar()->showMessage(QString("Exported %1 findings to %2").arg(rep->findings.size()).arg(path), 15000);
+}
+
+}  // namespace psm::ui
+
+namespace psm::ui {
+
+bool MainWindow::exportCurrentTo(const QString& path, bool rawCsv, QString* error) {
+    QTableView* v = mainTableOf(pages_->currentWidget());
+    if (!v) {
+        if (error) *error = "this page has no table";
+        return false;
+    }
+    const core::ExportTable t = tableFromView(v);
+    const bool json = path.endsWith(".json", Qt::CaseInsensitive);
+    const std::string body = json ? core::toJson(t, true, nav_->currentItem()->text().toStdString(), core::isoTimeNow()) : core::toCsv(t, rawCsv);
+    return writeFileAtomic(path, QByteArray::fromStdString(body), error);
 }
 
 }  // namespace psm::ui

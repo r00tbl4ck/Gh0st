@@ -150,6 +150,9 @@ void Theme::apply(QApplication& app, bool dark) {
         QSplitter::handle:horizontal { width: 8px; }
         QSplitter::handle:hover { background: %8; border-radius: 3px; }
 
+        QMenuBar { background: %2; color: %7; border-bottom: 1px solid %3; padding: 2px 6px; }
+        QMenuBar::item { padding: 4px 10px; border-radius: 6px; background: transparent; }
+        QMenuBar::item:selected { background: %8; color: %4; }
         QStatusBar { background: %2; color: %5; border-top: 1px solid %3; padding: 2px 8px; }
         QStatusBar::item { border: none; }
         QScrollArea { border: none; background: transparent; }

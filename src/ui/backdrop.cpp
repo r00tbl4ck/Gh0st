@@ -89,7 +89,7 @@ void BackdropStack::paintEvent(QPaintEvent* e) {
                 const int row = int(c.head) - k;
                 if (row < 0) continue;
                 const int y = row * kCell;
-                if (y > height()) continue;
+                if (y > height() || y + kCell < e->rect().top() || y > e->rect().bottom()) continue;
                 const quint32 h = quint32(ci) * 2654435761u + quint32(row) * 40503u + (k == 0 ? frame_ : (frame_ / 9) * quint32(k & 1)) * 97u;
                 const QChar g = kGlyphs.at(int(h % quint32(kGlyphs.size())));
                 QColor col = pal.accent;
@@ -108,20 +108,30 @@ void BackdropStack::paintEvent(QPaintEvent* e) {
             for (int x = kCell / 2; x < width(); x += kCell) p.drawEllipse(QPointF(x, y), 1.0, 1.0);
     }
 
-    // Scanlines.
-    QColor sl = dark ? QColor(0, 0, 0, 40) : QColor(0, 40, 20, 8);
-    p.setPen(QPen(sl, 1));
-    for (int y = 0; y < height(); y += 3) p.drawLine(0, y, width(), y);
-
-    // Vignette.
-    QRadialGradient vg(QPointF(width() / 2.0, height() / 2.0), qMax(width(), height()) * 0.75);
-    QColor edge = pal.window;
-    edge.setAlpha(dark ? 150 : 90);
-    QColor mid = pal.window;
-    mid.setAlpha(0);
-    vg.setColorAt(0.55, mid);
-    vg.setColorAt(1, edge);
-    p.fillRect(rect(), vg);
+    // Scanlines + vignette come from a cached overlay.
+    const qreal dpr = devicePixelRatioF();
+    const QSize px = size() * dpr;
+    const QRgb key = pal.window.rgba() ^ (dark ? 0x1u : 0x2u);
+    if (overlay_.isNull() || overlaySize_ != px || overlayKey_ != key) {
+        overlay_ = QPixmap(px);
+        overlay_.setDevicePixelRatio(dpr);
+        overlay_.fill(Qt::transparent);
+        QPainter o(&overlay_);
+        QColor sl = dark ? QColor(0, 0, 0, 40) : QColor(0, 40, 20, 8);
+        o.setPen(QPen(sl, 1));
+        for (int y = 0; y < height(); y += 3) o.drawLine(0, y, width(), y);
+        QRadialGradient vg(QPointF(width() / 2.0, height() / 2.0), qMax(width(), height()) * 0.75);
+        QColor edge = pal.window;
+        edge.setAlpha(dark ? 150 : 90);
+        QColor mid = pal.window;
+        mid.setAlpha(0);
+        vg.setColorAt(0.55, mid);
+        vg.setColorAt(1, edge);
+        o.fillRect(rect(), vg);
+        overlaySize_ = px;
+        overlayKey_ = key;
+    }
+    p.drawPixmap(0, 0, overlay_);
 }
 
 void BackdropSide::paintEvent(QPaintEvent*) {

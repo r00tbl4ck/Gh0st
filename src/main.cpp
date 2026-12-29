@@ -23,6 +23,8 @@ int main(int argc, char** argv) {
     QCommandLineOption exportIcon("export-icon", "Write the application icon (256x256 PNG) to <file> and exit.", "file");
     QCommandLineOption grab("grab", "Render the window to <file> after a short delay, then exit (for testing/docs).", "file");
     QCommandLineOption page("page", "Page index to show with --grab (0=Dashboard, 1=Processes, 2=Details, 3=Network, 4=Connections, 5=Ports, 6=DNS Monitor, 7=Packet Inspector, 8=Memory, 9=Disk, 10=Services, 11=Security, 12=Timeline, 13=Settings).", "n", "0");
+    QCommandLineOption exportOpt("export", "Write the --page table to <file> (.json or .csv) after a short delay, then exit.", "file");
+    QCommandLineOption exportRaw("export-raw", "With --export and a .csv file: raw numbers instead of displayed text.");
     QCommandLineOption inspectOpt("inspect", "With --grab: inspect this PID on the details page.", "pid");
     QCommandLineOption tab("tab", "With --inspect: details tab index (0-5).", "n", "0");
     QCommandLineOption tree("tree", "Start the Processes page in tree view.");
@@ -38,6 +40,8 @@ int main(int argc, char** argv) {
     QCommandLineOption diskTab("disk-tab", "With --page 9: tab index (0=Devices, 1=Filesystems, 2=Processes).", "n");
     QCommandLineOption light("light", "Use the light theme for this run.");
     cli.addOption(grab);
+    cli.addOption(exportOpt);
+    cli.addOption(exportRaw);
     cli.addOption(page);
     cli.addOption(proto);
     cli.addOption(dnsTab);
@@ -75,6 +79,14 @@ int main(int argc, char** argv) {
     if (cli.isSet(dnsTab)) w.setDnsTab(cli.value(dnsTab).toInt());
     w.show();
 
+    if (cli.isSet(exportOpt)) {
+        QTimer::singleShot(4500, &app, [&] {
+            QString err;
+            const bool ok = w.exportCurrentTo(cli.value(exportOpt), cli.isSet(exportRaw), &err);
+            if (!ok) fprintf(stderr, "export failed: %s\n", qPrintable(err));
+            QApplication::exit(ok ? 0 : 1);
+        });
+    }
     if (cli.isSet(grab)) {
         const QString file = cli.value(grab);
         QTimer::singleShot(4500, &app, [&] {
