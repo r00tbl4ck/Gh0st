@@ -115,7 +115,7 @@ static void testTimeline() {
     ex.time = 1001;
     ex.comm = "curl";
     ex.cmdline = "curl -s http://x";
-    ex.user = "dwayne";
+    ex.user = "alice";
     ex.ppid = 1;
     ex.parentComm = "bash";
     ex.exe = "/usr/bin/curl";
@@ -134,7 +134,7 @@ static void testTimeline() {
     exit1.exitCode = 0;
     auto ev = tb.feed({ex, gone, tmp, exit1});
     CHECK(ev.size() == 4);
-    CHECK(ev[0].kind == "exec" && ev[0].title == "curl (pid 900)" && ev[0].detail.find("dwayne") != std::string::npos && ev[0].detail.find("bash") != std::string::npos);
+    CHECK(ev[0].kind == "exec" && ev[0].title == "curl (pid 900)" && ev[0].detail.find("alice") != std::string::npos && ev[0].detail.find("bash") != std::string::npos);
     CHECK(ev[1].detail.find("very short-lived") != std::string::npos);
     CHECK(ev[2].severity == core::Severity::Notable && ev[2].detail.find("/tmp/payload") != std::string::npos);
     CHECK(ev[3].kind == "exited" && ev[3].detail.find("exit code 0") != std::string::npos && ev[3].detail.find("ran for 400 ms") != std::string::npos);
